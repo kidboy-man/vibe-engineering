@@ -3,9 +3,26 @@
 [← Back to README](../../README.md)
 
 Portable Cursor IDE setup for senior backend engineering. Installs rule files
-into `~/.cursor/rules/` as `.mdc` files. Each file has YAML frontmatter
+into `.cursor/rules/` as `.mdc` files. Each file has YAML frontmatter
 (`description`, `globs`, `alwaysApply`) so Cursor can selectively load rules
 based on file type.
+
+## Install per project
+
+```bash
+vibe kits cursor install --home <repo> --dry-run
+vibe kits cursor install --home <repo> --yes
+```
+
+This writes to `<repo>/.cursor/rules/`, the location Cursor documents. Pass the
+same `--home <repo>` to `doctor`, `diff` and `uninstall`.
+
+Without `--home`, the kit targets `~/.cursor/rules/`. Cursor does not reliably
+load rules from there, so `install` and `doctor` print a warning. The exit code
+does not change.
+
+When an install replaces a rule file you edited, the old copy goes to
+`.cursor/backups/`. Add that directory to the project's `.gitignore`.
 
 ## Commands
 
@@ -19,7 +36,7 @@ vibe kits cursor uninstall --yes
 
 ## What it installs
 
-Seven `.mdc` files into `~/.cursor/rules/`:
+Seven `.mdc` files into `.cursor/rules/`:
 
 | File | `alwaysApply` | Scope |
 |------|---------------|-------|
@@ -31,6 +48,6 @@ Seven `.mdc` files into `~/.cursor/rules/`:
 | `testing-and-verification.mdc` | `false` | TDD, test quality; globs test file patterns |
 | `database-and-operations.mdc` | `false` | migrations, queries, transactions; globs DB file patterns |
 
-**Note:** Cursor 0.45+ also supports project-local rules at `.cursor/rules/`. For
-per-project behavior, copy the relevant `.mdc` files from `~/.cursor/rules/` into
-your project's `.cursor/rules/` directory and adjust as needed.
+All except `00-persona.mdc` are generated from the Claude Code kit's rules by
+`scripts/sync_rules.py`. Contributors should edit the Claude Code copy and run
+the script.

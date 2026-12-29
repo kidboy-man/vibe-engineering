@@ -19,7 +19,7 @@ vibe kits opencode uninstall --yes
 Managed files are copied into `$XDG_CONFIG_HOME/opencode` (default: `~/.config/opencode`):
 
 - `AGENTS.md` global senior/staff backend engineering persona
-- `rules/*.md` modular operating, Go backend, security/data, database/ops, and testing rules
+- `rules/*.md` modular operating, Go backend, security/data, database/ops, testing, and uncertainty/sources rules (see [Loading the rules](#loading-the-rules))
 - `agents/*.md` custom global subagents for tech lead review, Go implementation, security/data review, DB/ops review, and TDD
 - `commands/*.md` reusable slash commands (`/trd`, `/review-go`, `/clone-setup`)
 - selected portable skills, currently `skills/vibe-engineering/SKILL.md`
@@ -27,6 +27,19 @@ Managed files are copied into `$XDG_CONFIG_HOME/opencode` (default: `~/.config/o
 - a manifest at `~/.config/opencode/.vibe-engineering-manifest.json`
 
 The installer respects `$XDG_CONFIG_HOME` and ships a JSONC parser that strips `//` and `/* */` comments and trailing commas so it can read your existing `opencode.jsonc` without losing it.
+
+## Loading the rules
+
+OpenCode does not load `~/.config/opencode/rules/` by itself. `AGENTS.md` lists
+the rule files, but their text only enters the prompt if you add them to
+`instructions` in `~/.config/opencode/opencode.jsonc`:
+
+```jsonc
+"instructions": ["~/.config/opencode/rules/*.md"]
+```
+
+Use the `~/` form. A relative `rules/*.md` is searched from your workspace, not
+from the config directory. If you set `$XDG_CONFIG_HOME`, use that path instead.
 
 ## AGENTS.md merge behavior
 
