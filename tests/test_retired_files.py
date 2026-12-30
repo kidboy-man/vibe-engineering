@@ -20,7 +20,7 @@ from agents.kits.cursor import installer as cursor
 from agents.kits.gemini import installer as gemini
 from agents.kits.opencode import installer as opencode
 
-RULE = "rules/operating-model.md"
+RULE = "rules/security-and-data-safety.md"
 
 
 class RetiredFilesTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class RetiredFilesTests(unittest.TestCase):
     KITS = {
         "claude-code": (claude, ".claude", RULE),
         "opencode": (opencode, "opencode", RULE),
-        "cursor": (cursor, ".cursor", "rules/operating-model.mdc"),
+        "cursor": (cursor, ".cursor", "rules/security-and-data-safety.mdc"),
     }
 
     def setUp(self) -> None:
@@ -193,7 +193,7 @@ class RetiredFilesTests(unittest.TestCase):
         """On macOS both spellings are the same file, so "removing" the old one would delete the new one."""
         for name, home, target, path, rel in self.each_kit():
             state = self.manifest(target)
-            old = rel.replace("operating-model", "Operating-Model")
+            old = rel.replace("security-and-data-safety", "Security-And-Data-Safety")
             shutil.copy(path, target / old)  # stands in for the second spelling of one file
             state["managed_files"].append(old)
             state["file_hashes"][old] = core.text_hash(path)

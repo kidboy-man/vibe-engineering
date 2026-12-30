@@ -59,7 +59,8 @@ class SyncRulesTests(unittest.TestCase):
         return rc, out.getvalue(), err.getvalue()
 
     def test_expected_outputs_cover_rule_copies_and_persona_files(self):
-        self.assertEqual(len(self.sync_rules.expected_outputs(self.root)), 12 + len(PERSONA_COPIES))
+        copies = 2 * len(self.sync_rules.RULES)  # OpenCode and Cursor
+        self.assertEqual(len(self.sync_rules.expected_outputs(self.root)), copies + len(PERSONA_COPIES))
 
     def test_editing_one_rule_reaches_every_tool(self):
         rule = self.root / CLAUDE / "testing-and-verification.md"
@@ -71,7 +72,7 @@ class SyncRulesTests(unittest.TestCase):
     def test_editing_the_persona_reaches_every_tool(self):
         persona = self.root / PERSONA
         text = persona.read_text(encoding="utf-8")
-        text = text.replace("## Definition of Done\n", "## Definition of Done\n\nMARKER-PERSONA\n")
+        text = text.replace("## Communication\n", "## Communication\n\nMARKER-PERSONA\n")
         persona.write_text(text, encoding="utf-8")
         self.sync_rules.sync(self.root, True)
         for tool, rel in PERSONA_COPIES.items():
@@ -90,19 +91,19 @@ class SyncRulesTests(unittest.TestCase):
 
     def test_unclosed_code_fence_is_refused(self):
         """In a combined file it would turn every following rule into a code block."""
-        rule = self.root / CLAUDE / "operating-model.md"
+        rule = self.root / CLAUDE / "backend-engineering.md"
         rule.write_text(rule.read_text(encoding="utf-8") + "\n```bash\nmake\n", encoding="utf-8")
         before = (self.root / EMBEDDED["codex"]).read_bytes()
         rc, _out, err = self._run_main([])
         self.assertEqual(rc, 2)
         self.assertIn("code fence", err)
-        self.assertIn("operating-model.md", err)
+        self.assertIn("backend-engineering.md", err)
         self.assertEqual((self.root / EMBEDDED["codex"]).read_bytes(), before)
 
     def test_embedded_spacing_does_not_depend_on_trailing_newlines(self):
         self.sync_rules.sync(self.root, True)
         expected = (self.root / EMBEDDED["codex"]).read_text(encoding="utf-8")
-        rule = self.root / CLAUDE / "operating-model.md"
+        rule = self.root / CLAUDE / "backend-engineering.md"
         text = rule.read_text(encoding="utf-8").rstrip("\n")
         for ending in ("", "\n\n\n"):
             rule.write_text(text + ending, encoding="utf-8")
@@ -118,7 +119,7 @@ class SyncRulesTests(unittest.TestCase):
         self.assertIn("Engineering Standards", err)
 
     def test_cursor_output_has_frontmatter_and_canonical_body(self):
-        name = "uncertainty-and-sources"
+        name = "security-and-data-safety"
         out = self.sync_rules.expected_outputs(self.root)[self.root / CURSOR / f"{name}.mdc"]
         canonical = (self.root / CLAUDE / f"{name}.md").read_text(encoding="utf-8")
         self.assertTrue(out.startswith("---\ndescription: "))
@@ -126,7 +127,7 @@ class SyncRulesTests(unittest.TestCase):
         self.assertTrue(out.endswith(canonical))
 
     def test_sync_write_then_check_is_clean_and_idempotent(self):
-        (self.root / OPENCODE / "operating-model.md").write_text("stale\n", encoding="utf-8")
+        (self.root / OPENCODE / "backend-engineering.md").write_text("stale\n", encoding="utf-8")
         self.assertTrue(self.sync_rules.sync(self.root, True))
         self.assertEqual(self.sync_rules.sync(self.root, False), [])
         self.assertEqual(self.sync_rules.sync(self.root, True), [])
@@ -135,11 +136,11 @@ class SyncRulesTests(unittest.TestCase):
 
     def test_check_reports_edited_copy(self):
         self.sync_rules.sync(self.root, True)
-        copy = self.root / OPENCODE / "operating-model.md"
+        copy = self.root / OPENCODE / "backend-engineering.md"
         copy.write_text(copy.read_text(encoding="utf-8") + "x", encoding="utf-8")
         stale = self.sync_rules.sync(self.root, False)
         self.assertIn(copy, stale)
-        self.assertNotIn(self.root / CLAUDE / "operating-model.md", stale)
+        self.assertNotIn(self.root / CLAUDE / "backend-engineering.md", stale)
 
     def test_check_reports_missing_destination(self):
         self.sync_rules.sync(self.root, True)
@@ -152,7 +153,7 @@ class SyncRulesTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         rc, _out, _err = self._run_main(["--check"])
         self.assertEqual(rc, 0)
-        copy = self.root / CURSOR / "operating-model.mdc"
+        copy = self.root / CURSOR / "backend-engineering.mdc"
         copy.write_text(copy.read_text(encoding="utf-8") + "x", encoding="utf-8")
         rc, out, _err = self._run_main(["--check"])
         self.assertEqual(rc, 1)
@@ -160,10 +161,10 @@ class SyncRulesTests(unittest.TestCase):
         self.assertIn("python3 scripts/sync_rules.py", out)
 
     def test_missing_canonical_exits_2(self):
-        (self.root / CLAUDE / "operating-model.md").unlink()
+        (self.root / CLAUDE / "backend-engineering.md").unlink()
         rc, _out, err = self._run_main(["--check"])
         self.assertEqual(rc, 2)
-        self.assertIn("operating-model.md", err)
+        self.assertIn("backend-engineering.md", err)
 
     def test_new_canonical_rule_is_reported(self):
         self.sync_rules.sync(self.root, True)
@@ -182,7 +183,7 @@ class SyncRulesTests(unittest.TestCase):
         self.assertIn("orphan-too.mdc", out)
 
     def test_crlf_canonical_is_written_as_lf(self):
-        canonical = self.root / CLAUDE / "operating-model.md"
+        canonical = self.root / CLAUDE / "backend-engineering.md"
         canonical.write_bytes(canonical.read_bytes().replace(b"\n", b"\r\n"))
         self.sync_rules.sync(self.root, True)
         for path in self.sync_rules.expected_outputs(self.root):

@@ -13,12 +13,11 @@ from agents.kits.cursor.installer import diff_kit, doctor, install, uninstall
 
 EXPECTED_RULES = [
     "rules/00-persona.mdc",
-    "rules/operating-model.mdc",
+    "rules/backend-engineering.mdc",
     "rules/go-backend-engineering.mdc",
     "rules/testing-and-verification.mdc",
     "rules/security-and-data-safety.mdc",
     "rules/database-and-operations.mdc",
-    "rules/uncertainty-and-sources.mdc",
 ]
 
 

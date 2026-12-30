@@ -58,7 +58,7 @@ class OpenCodeInstallerTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             # Persona + rules + agents + commands + skill are all installed.
             self.assertTrue((config_dir / "AGENTS.md").exists())
-            self.assertTrue((config_dir / "rules" / "operating-model.md").exists())
+            self.assertTrue((config_dir / "rules" / "backend-engineering.md").exists())
             self.assertTrue((config_dir / "agents" / "go-backend-implementer.md").exists())
             self.assertTrue((config_dir / "commands" / "review-go.md").exists())
             self.assertTrue((config_dir / "skills" / "vibe-engineering" / "SKILL.md").exists())
@@ -128,7 +128,7 @@ class OpenCodeInstallerTests(unittest.TestCase):
             merged = (config_dir / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn(installer.AGENTS_BEGIN_MARKER, merged)
             self.assertIn(installer.AGENTS_END_MARKER, merged)
-            self.assertIn("Global Engineering Persona", merged)
+            self.assertIn("Global Engineering Rules", merged)
             self.assertIn("# My Project Rules", merged)
             self.assertIn("Use tabs, not spaces", merged)
             self.assertIn("Commit messages in English only", merged)
@@ -148,7 +148,7 @@ class OpenCodeInstallerTests(unittest.TestCase):
             original_template = installer._template_dir() / "AGENTS.md"
             backup = original_template.read_text(encoding="utf-8")
             try:
-                original_template.write_text("# Global Engineering Persona\n\nUPDATED PERSONA BODY.\n", encoding="utf-8")
+                original_template.write_text("# Global Engineering Rules\n\nUPDATED PERSONA BODY.\n", encoding="utf-8")
                 self.assertEqual(install(home=tmp, dry_run=False, yes=True), 0)
             finally:
                 original_template.write_text(backup, encoding="utf-8")
@@ -229,12 +229,11 @@ class OpenCodeManifestContractTests(unittest.TestCase):
         ))
         managed = manifest["managed_files"]
         self.assertIn("AGENTS.md", managed)
-        self.assertIn("rules/operating-model.md", managed)
+        self.assertIn("rules/backend-engineering.md", managed)
         self.assertIn("rules/go-backend-engineering.md", managed)
         self.assertIn("rules/security-and-data-safety.md", managed)
         self.assertIn("rules/database-and-operations.md", managed)
         self.assertIn("rules/testing-and-verification.md", managed)
-        self.assertIn("rules/uncertainty-and-sources.md", managed)
         for agent in (
             "backend-tech-lead",
             "go-backend-implementer",

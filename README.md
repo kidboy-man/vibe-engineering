@@ -66,12 +66,11 @@ Real output of `vibe kits claude-code install --dry-run`:
 ```text
 $ vibe kits claude-code install --dry-run
 create CLAUDE.md
+create rules/backend-engineering.md
 create rules/database-and-operations.md
 create rules/go-backend-engineering.md
-create rules/operating-model.md
 create rules/security-and-data-safety.md
 create rules/testing-and-verification.md
-create rules/uncertainty-and-sources.md
 create agents/backend-tech-lead.md
 create agents/db-operations-reviewer.md
 create agents/go-backend-implementer.md
@@ -116,7 +115,7 @@ including their directories.
 
 ### Agent setup
 
-**`claude-code`**: Senior/staff backend persona, six modular rules, five
+**`claude-code`**: Senior/staff backend persona, five modular rules, five
 review/implementation agents, slash commands and skills in `~/.claude`.
 [Full docs →](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/claude-code.md)
 

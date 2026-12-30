@@ -28,12 +28,11 @@ PARTIALS = Path("scripts/partials")
 
 # In the order the persona lists them, which is also the order they are embedded.
 RULES = (
-    "operating-model",
+    "backend-engineering",
     "go-backend-engineering",
     "testing-and-verification",
     "security-and-data-safety",
     "database-and-operations",
-    "uncertainty-and-sources",
 )
 
 # The one persona section that differs per tool: how the rules load and which project files win.
@@ -43,7 +42,7 @@ PROJECT_PRIORITY = (
     "Do not apply project-specific assumptions globally unless they are explicitly present in the project.\n"
 )
 CURSOR_PERSONA_FRONTMATTER = """---
-description: Senior backend engineering identity and operating model
+description: Senior backend engineering rules — risk, evidence, self-review, communication
 globs: ["**/*"]
 alwaysApply: true
 ---
@@ -51,20 +50,20 @@ alwaysApply: true
 
 # name -> (description, globs, alwaysApply): frontmatter Cursor uses to decide when to load a rule.
 CURSOR_FRONTMATTER: dict[str, tuple[str, tuple[str, ...], bool]] = {
+    "backend-engineering": (
+        "Backend engineering standards — architecture, APIs, consistency, running in production",
+        ("**/*",),
+        True,
+    ),
     "database-and-operations": (
-        "Database and operations standards — migrations, queries, transactions, observability",
+        "Database standards — migrations, backfills, queries, locking",
         ("**/*.sql", "**/migrations/**", "**/db/**", "**/database/**", "**/repository/**"),
         False,
     ),
     "go-backend-engineering": (
-        "Go backend engineering standards — architecture, error handling, concurrency, API design",
+        "Go standards — errors, context, concurrency, interfaces, tooling",
         ("**/*.go", "**/go.mod", "**/go.sum"),
         False,
-    ),
-    "operating-model": (
-        "Engineering operating model — workflow, risk classification, scope discipline",
-        ("**/*",),
-        True,
     ),
     "security-and-data-safety": (
         "Security and data safety standards — authz, secrets, injection, tenant isolation",
@@ -73,11 +72,6 @@ CURSOR_FRONTMATTER: dict[str, tuple[str, tuple[str, ...], bool]] = {
     ),
     "testing-and-verification": (
         "Testing and verification standards — TDD, test quality, verification strategy",
-        ("**/*_test.go", "**/test_*.py", "**/*.test.ts", "**/*.spec.ts"),
-        False,
-    ),
-    "uncertainty-and-sources": (
-        "Uncertainty and sources — epistemic honesty, citation standards, fact-checking",
         ("**/*",),
         True,
     ),

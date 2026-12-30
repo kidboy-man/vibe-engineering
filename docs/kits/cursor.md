@@ -40,18 +40,17 @@ vibe kits cursor uninstall --yes
 
 ## What it installs
 
-Seven `.mdc` files into `.cursor/rules/`:
+Six `.mdc` files into `.cursor/rules/`:
 
 | File | `alwaysApply` | Scope |
 |------|---------------|-------|
-| `00-persona.mdc` | `true` | global persona, risk policy, autonomy, definition of done |
-| `operating-model.mdc` | `true` | workflow, risk classification, scope discipline |
+| `00-persona.mdc` | `true` | persona: risk policy, when to ask, claims and evidence, self-review |
+| `backend-engineering.mdc` | `true` | architecture, APIs, consistency, running in production |
 | `security-and-data-safety.mdc` | `true` | authz, secrets, injection, tenant isolation |
-| `uncertainty-and-sources.mdc` | `true` | epistemic honesty, citation standards |
+| `testing-and-verification.mdc` | `true` | test-first, test quality, verification order |
 | `go-backend-engineering.mdc` | `false` | Go-specific rules; globs `**/*.go` |
-| `testing-and-verification.mdc` | `false` | TDD, test quality; globs test file patterns |
-| `database-and-operations.mdc` | `false` | migrations, queries, transactions; globs DB file patterns |
+| `database-and-operations.mdc` | `false` | migrations, backfills, queries; globs DB file patterns |
 
-All seven are generated from the Claude Code kit's persona and rules by
+All six are generated from the Claude Code kit's persona and rules by
 `scripts/sync_rules.py`. Contributors should edit the Claude Code copy and run
 the script.

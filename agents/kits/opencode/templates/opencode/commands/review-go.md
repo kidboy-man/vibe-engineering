@@ -48,7 +48,7 @@ Flag any of the following:
 
 ### B. Architecture (hexagonal boundaries)
 
-This project enforces strict hexagonal architecture. Flag any of the following:
+Judge against the architecture the project already uses. If it does not follow hexagonal boundaries, skip the items below that do not apply and flag only what breaks its own conventions. Otherwise flag any of the following, mapping the paths to the project's own layout:
 
 - Any file under `internal/core/` importing from `internal/adapter/` or `internal/infrastructure/`
 - Any service file importing `github.com/gin-gonic/gin` or referencing `*gin.Context`, HTTP request or response types

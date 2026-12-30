@@ -31,10 +31,10 @@ Confirm these files now exist at the OpenCode global config dir (default: `~/.co
 
 ```
 AGENTS.md                                # global engineering persona
-rules/operating-model.md                 # risk classification + scope discipline
-rules/go-backend-engineering.md          # Go standards + architecture
+rules/backend-engineering.md             # architecture, APIs, consistency, production
+rules/go-backend-engineering.md          # Go standards
 rules/security-and-data-safety.md        # authz, tenant isolation, secrets
-rules/database-and-operations.md         # schema/queries/migrations/observability
+rules/database-and-operations.md         # schema changes, backfills, queries
 rules/testing-and-verification.md        # TDD policy + verification strategy
 agents/backend-tech-lead.md              # architecture / TRD review
 agents/go-backend-implementer.md         # Go implementation with TDD
@@ -70,7 +70,7 @@ After completing all steps, print a checklist:
 ```
 vibe CLI installed                       : [ok / missing]
 AGENTS.md                                : [created / already existed]
-rules/operating-model.md                 : [created / already existed]
+rules/backend-engineering.md             : [created / already existed]
 rules/go-backend-engineering.md          : [created / already existed]
 rules/security-and-data-safety.md        : [created / already existed]
 rules/database-and-operations.md         : [created / already existed]

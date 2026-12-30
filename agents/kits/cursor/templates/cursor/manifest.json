@@ -4,12 +4,21 @@
   "description": "Portable Cursor IDE senior backend engineering rules.",
   "managed_files": [
     "rules/00-persona.mdc",
-    "rules/operating-model.mdc",
+    "rules/backend-engineering.mdc",
     "rules/go-backend-engineering.mdc",
     "rules/testing-and-verification.mdc",
     "rules/security-and-data-safety.mdc",
-    "rules/database-and-operations.mdc",
-    "rules/uncertainty-and-sources.mdc"
+    "rules/database-and-operations.mdc"
   ],
+  "retired_files": {
+    "rules/operating-model.mdc": [
+      "56db7ef12e9afb13b7d1eb4ea65f5dcb0d6ba64df866393cc53601fc867bb950",
+      "c2a39e05b04c1e39499817dd8bb3f3a7486de2e242f5042fe1051e8348fb1f4d"
+    ],
+    "rules/uncertainty-and-sources.mdc": [
+      "c5bc142b057a113cffcbd09d5b470ee51464bf7ffbf6d47b676145fddcdfbec2",
+      "765809baca191521caa2a93fab5cf8163f102c648ca330e87c1c508ee71a4bfa"
+    ]
+  },
   "secret_policy": "Never installs credentials, auth tokens, API keys, or machine-specific configuration."
 }

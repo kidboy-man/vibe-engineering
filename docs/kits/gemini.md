@@ -3,7 +3,7 @@
 [← Back to README](../../README.md)
 
 Portable Gemini CLI and Antigravity CLI setup for senior backend engineering. Installs a single
-`GEMINI.md` file with the full persona, all six engineering rules, and specialist
+`GEMINI.md` file with the full persona, all five engineering rules, and specialist
 role descriptions embedded inline. Gemini CLI reads a single global
 instructions file, so no separate rule files are needed.
 
@@ -32,11 +32,10 @@ vibe kits gemini uninstall --yes
 
 `~/.gemini/GEMINI.md` — a single self-contained file containing:
 
-- senior/staff backend engineering persona and operating identity
-- task risk policy and autonomy boundaries
-- all six modular engineering rules (operating model, Go backend, testing, security/data, database/ops, uncertainty/sources) embedded as sections
+- senior backend engineering persona: risk policy, when to ask first, claims and evidence, self-review
+- all five modular engineering rules (backend, Go, testing, security/data, database) embedded as sections
 - specialist role descriptions for all five subagent modes (backend-tech-lead, go-backend-implementer, security-data-reviewer, db-operations-reviewer, tdd-test-engineer)
-- communication style and definition of done
+- communication style
 
 Rules are embedded rather than referenced because Gemini CLI loads a single
 instructions file rather than a rules directory.

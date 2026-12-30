@@ -100,6 +100,25 @@ class ManifestSurfaceTests(unittest.TestCase):
         self._assert_manifest_surface(wikify_installer, "wikify")
 
 
+class SetupCommandTests(unittest.TestCase):
+    """/clone-setup describes the kit's files, so it goes stale when a rule is added or dropped."""
+
+    def test_clone_setup_lists_exactly_the_shipped_rules(self) -> None:
+        for module in (claude_installer, opencode_installer):
+            template_dir = module._template_dir()
+            manifest = json.loads((template_dir / "manifest.json").read_text(encoding="utf-8"))
+            text = (template_dir / "commands" / "clone-setup.md").read_text(encoding="utf-8")
+            with self.subTest(kit=manifest["kit"]):
+                shipped = {rel for rel in manifest["managed_files"] if rel.startswith("rules/")}
+                self.assertEqual(set(re.findall(r"rules/[a-z-]+\.md", text)), shipped)
+
+    def test_templates_contain_no_machine_specific_home_paths(self) -> None:
+        pattern = re.compile(r"/Users/[a-z]|/home/[a-z]|-Users-[a-z]", re.IGNORECASE)
+        for path in sorted((ROOT / "agents" / "kits").glob("*/templates/**/*")):
+            if path.is_file() and path.suffix in {".md", ".mdc", ".json", ".jsonc", ".toml"}:
+                self.assertNotRegex(path.read_text(encoding="utf-8"), pattern, str(path))
+
+
 class ManifestParityTests(unittest.TestCase):
     """Verify each real kit manifest includes the expected file categories."""
 

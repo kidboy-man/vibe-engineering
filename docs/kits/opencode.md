@@ -19,7 +19,7 @@ vibe kits opencode uninstall --yes
 Managed files are copied into `$XDG_CONFIG_HOME/opencode` (default: `~/.config/opencode`):
 
 - `AGENTS.md` global senior/staff backend engineering persona
-- `rules/*.md` modular operating, Go backend, security/data, database/ops, testing, and uncertainty/sources rules (see [Loading the rules](#loading-the-rules))
+- `rules/*.md` modular backend, Go, testing, security/data and database rules (see [Loading the rules](#loading-the-rules))
 - `agents/*.md` custom global subagents for tech lead review, Go implementation, security/data review, DB/ops review, and TDD
 - `commands/*.md` reusable slash commands (`/trd`, `/review-go`, `/clone-setup`)
 - selected portable skills, currently `skills/vibe-engineering/SKILL.md`
@@ -39,7 +39,7 @@ listed in `instructions`. If none of your global config files (`config.json`,
 "instructions": ["~/.config/opencode/rules/*.md"]
 ```
 
-All six rules are then part of every OpenCode prompt.
+All five rules are then part of every OpenCode prompt.
 
 If you already set `instructions`, or a config file cannot be parsed, the kit
 leaves your list alone and prints a warning with the entry to add. Add it to the
@@ -56,7 +56,7 @@ Unlike most managed files, `AGENTS.md` is **merged** with any existing file, nev
 
 ```
 <!-- vibe-engineering-kit:begin -->
-# Global Engineering Persona
+# Global Engineering Rules
 ...kit content...
 <!-- vibe-engineering-kit:end -->
 # My Project Rules
