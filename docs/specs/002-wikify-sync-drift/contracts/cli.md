@@ -39,12 +39,13 @@ without `--ci`) prints one object:
 {
   "ok": false,
   "counts": {"moved": 1, "changed": 1, "missing": 1, "uncovered_areas": 1, "references": 2,
-             "unbaselined_changed": 0},
+             "unbaselined_changed": 0, "citations": 40, "citing_pages": 6, "unknown_names": 1},
   "drift": [{"page": "technical/auth.md", "line": 14, "category": "changed",
              "path": "internal/auth/token.go", "start": 40, "end": 58, "symbol": "Validate",
              "commits": ["a1b2c3d"]}],
   "uncovered_areas": [{"area": "internal/billing", "files": ["internal/billing/x.go"]}],
   "references": [{"page": "specs/trd.md", "line": 21, "kind": "DEAD PATH", "token": "internal/old/handler.go"}],
+  "unknown_names": [{"page": "specs/trd.md", "line": 30, "token": "read_file"}],
   "suggestions": ["group docs/wiki/specs/ (9 entries) under specs/index.md"],
   "notices": ["IMPORTED PAGE EDITED: specs/trd.md"],
   "error": null

@@ -304,6 +304,13 @@ class ReferenceTests(ImportedCase):
         self.commit_all("adopt")
         self.assertIn(("DEAD SYMBOL", "old_name"), self.kinds(self.find()))
 
+    def test_a_long_history_is_sampled_with_both_ends(self):
+        commits = [f"c{n}" for n in range(100)]
+        picked = imported_refs._spread(commits)
+        self.assertEqual(len(picked), imported_refs.MAX_PAGE_TREES)
+        self.assertEqual((picked[0], picked[-1]), ("c0", "c99"))
+        self.assertEqual(imported_refs._spread(commits[:3]), commits[:3])
+
     def test_names_the_code_never_had_are_counted_not_listed_as_dead(self):
         self.set_body("# T\n\n`OBSIDIAN_VAULT_PATH` `mcp__query` `read_file` `lastOpenVault`\n")
         self.commit_all()

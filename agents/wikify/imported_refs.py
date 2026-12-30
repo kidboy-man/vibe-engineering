@@ -121,7 +121,7 @@ def _split_dead(root: Path, absent: list[dict], ignore: list[str]) -> tuple[list
     unknown: list[dict] = []
     for f in absent:
         proven = any((commit, _name(f["token"])) in seen for commit in trees.get(f["page"], ()))
-        (dead if proven else unknown).append(f)
+        (dead if proven else unknown).append({**f, "kind": "DEAD SYMBOL"} if proven else f)
     return dead, unknown
 
 
@@ -162,7 +162,7 @@ def find(
                 if words is None:
                     words = _words(root, tracked, ignore)
                 if _name(token) not in words:
-                    absent.append({"page": rel, "line": line, "kind": "DEAD SYMBOL", "token": token})
+                    absent.append({"page": rel, "line": line, "token": token})
             else:
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(WIKI_DIR + rel), token))
                 if target not in tracked and target not in wiki_pages:
