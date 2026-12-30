@@ -9,6 +9,7 @@ stays in the individual kit modules.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import os
 import shutil
@@ -74,14 +75,23 @@ def target_files(template_dir: Path, target_dir: Path, manifest: dict) -> list[t
     return files
 
 
-def manifest_state(kit_name: str, managed_files: Iterable[str]) -> dict:
-    return {
+def text_hash(path: Path) -> str:
+    """SHA-256 of the file's text, with newlines normalised so a CRLF copy hashes the same."""
+    return hashlib.sha256(read_text(path).encode("utf-8")).hexdigest()
+
+
+def manifest_state(kit_name: str, managed_files: Iterable[str], file_hashes: dict[str, str] | None = None) -> dict:
+    """The install manifest. *file_hashes* later proves which files the user has not edited."""
+    state = {
         "tool": "vibe-engineering",
         "kit": kit_name,
         "installed_at": datetime.now(timezone.utc).isoformat(),
         "managed_files": sorted(managed_files),
         "notes": "Only files listed here are managed by vibe. Uninstall removes unchanged managed files and leaves modified files in place.",
     }
+    if file_hashes is not None:
+        state["file_hashes"] = dict(sorted(file_hashes.items()))
+    return state
 
 
 def _is_safe_rel(rel: object) -> bool:
@@ -235,6 +245,103 @@ def uninstall_unchanged_file(src: Path, dst: Path) -> bool:
     return False
 
 
+def is_unmodified(rel: str, target_dir: Path, installed: dict, template_manifest: dict) -> bool:
+    """True when the file at *rel* is provably what some release of the kit wrote.
+
+    Proof is the hash recorded at install time, or for installs from v1.3.2 and earlier, which
+    recorded none, a hash listed under ``retired_files`` in the kit's own manifest.
+    """
+    path = target_dir / rel
+    root = target_dir.resolve()
+    # A symlinked directory can lead out of the config dir; what lies there is not ours to delete.
+    if not path.is_file() or root not in (path.parent.resolve(), *path.parent.resolve().parents):
+        return False
+    hashes = installed.get("file_hashes")
+    known = [hashes.get(rel)] if isinstance(hashes, dict) else []
+    known += template_manifest.get("retired_files", {}).get(rel, [])
+    try:
+        return text_hash(path) in known
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def uninstall_managed_file(src: Path, rel: str, target_dir: Path, installed: dict, template_manifest: dict) -> bool:
+    """Remove a managed file that matches the current template or is provably unmodified."""
+    if uninstall_unchanged_file(src, target_dir / rel):
+        return True
+    if is_unmodified(rel, target_dir, installed, template_manifest):
+        (target_dir / rel).unlink()
+        return True
+    return False
+
+
+@dataclass(frozen=True)
+class RetiredFile:
+    """An installed file that the current kit no longer ships."""
+
+    rel: str
+    removable: bool
+
+    def describe(self) -> str:
+        if self.removable:
+            return f"remove {self.rel} (no longer in the kit)"
+        return f"keep {self.rel} (no longer in the kit, but edited or not verifiable; your agent may still load it)"
+
+
+def find_retired_files(
+    target_dir: Path, installed: dict | None, template_manifest: dict, ignore: Iterable[str] = ()
+) -> list[RetiredFile]:
+    """Files the installed manifest lists and the kit has since dropped. Reads only; never writes.
+
+    *ignore* names merged files, such as settings, that are never deleted.
+    """
+    if not installed:
+        return []
+    # casefold: on macOS and Windows a case-only rename is the same file, which must survive.
+    current = {rel.casefold() for rel in (*template_manifest["managed_files"], *ignore)}
+    return [
+        RetiredFile(rel, is_unmodified(rel, target_dir, installed, template_manifest))
+        for rel in installed.get("managed_files", [])
+        if rel.casefold() not in current and (target_dir / rel).exists()
+    ]
+
+
+def remove_retired_files(target_dir: Path, retired: list[RetiredFile]) -> list[str]:
+    """Delete the removable ones and prune directories they emptied; return the rels that were kept."""
+    kept = [item.rel for item in retired if not item.removable]
+    for item in retired:
+        if item.removable:
+            try:
+                (target_dir / item.rel).unlink()
+            except OSError as exc:
+                # Not worth failing the install; it stays tracked, so the next install retries.
+                print(f"could not remove {item.rel} ({exc.strerror or exc}); your agent may still load it")
+                kept.append(item.rel)
+                continue
+            prune_empty_dirs(*[target_dir / parent for parent in Path(item.rel).parents if parent != Path(".")])
+            print(f"removed {item.rel}")
+    return kept
+
+
+def write_install_manifest(
+    manifest_path: Path,
+    kit_name: str,
+    managed: Iterable[str],
+    hashed: Iterable[str],
+    installed: dict | None,
+    kept: Iterable[str] = (),
+    extra: dict | None = None,
+) -> None:
+    """Write the manifest with a hash per plain file; *kept* retired files stay tracked with their old hash."""
+    target_dir = manifest_path.parent
+    hashes = {rel: text_hash(target_dir / rel) for rel in hashed}
+    old = (installed or {}).get("file_hashes")
+    if isinstance(old, dict):
+        hashes.update({rel: old[rel] for rel in kept if isinstance(old.get(rel), str)})
+    state = {**manifest_state(kit_name, {*managed, *kept}, hashes), **(extra or {})}
+    write_text(manifest_path, json.dumps(state, indent=2) + "\n")
+
+
 def diff_copy_style(src: Path, dst: Path, rel: str) -> bool:
     """Print a unified diff for a copy-style managed file.
 
@@ -284,7 +391,11 @@ def copy_kit_install(kit: CopyKit, home: str | None = None, dry_run: bool = Fals
     _home, target_dir, files = _copy_kit_files(kit, home)
     _print_default_target_notice(kit, target_dir)
     plan = plan_copy_files(files)
-    for change in [*(c.describe() for c in plan), f"write {MANIFEST_FILE}"]:
+    manifest_path = target_dir / MANIFEST_FILE
+    installed = load_existing_install_manifest(manifest_path)
+    template_manifest = load_manifest(kit.template_dir)
+    retired = find_retired_files(target_dir, installed, template_manifest)
+    for change in [*(c.describe() for c in plan), *(r.describe() for r in retired), f"write {MANIFEST_FILE}"]:
         print(change)
     if dry_run:
         print("dry run: no files written")
@@ -296,19 +407,24 @@ def copy_kit_install(kit: CopyKit, home: str | None = None, dry_run: bool = Fals
     (target_dir / kit.ensure_subdir).mkdir(parents=True, exist_ok=True)
     apply_copy_plan(plan, target_dir)
 
-    manifest_path = target_dir / MANIFEST_FILE
+    # Look again: a file may have been edited while the user was confirming.
+    kept = remove_retired_files(target_dir, find_retired_files(target_dir, installed, template_manifest))
     managed = [change.rel for change in plan]
-    write_text(manifest_path, json.dumps(manifest_state(kit.kit_name, managed), indent=2) + "\n")
+    write_install_manifest(manifest_path, kit.kit_name, managed, managed, installed, kept)
     print(f"wrote {manifest_path}")
     return 0
 
 
 def copy_kit_diff(kit: CopyKit, home: str | None = None) -> int:
-    _home, _target, files = _copy_kit_files(kit, home)
+    _home, target_dir, files = _copy_kit_files(kit, home)
+    installed = load_existing_install_manifest(target_dir / MANIFEST_FILE)
+    retired = find_retired_files(target_dir, installed, load_manifest(kit.template_dir))
     pending = [change for change in plan_copy_files(files) if change.kind != "unchanged"]
     for change in pending:
         diff_copy_style(change.src, change.dst, change.rel)
-    if not pending:
+    for item in retired:
+        print(item.describe())
+    if not pending and not retired:
         print("managed files match kit templates")
     return 0
 
@@ -343,6 +459,7 @@ def copy_kit_uninstall(kit: CopyKit, home: str | None = None, dry_run: bool = Fa
     if not manifest:
         print(f"no {MANIFEST_FILE} found; nothing to uninstall")
         return 0
+    template_manifest = load_manifest(kit.template_dir)
     rels = manifest.get("managed_files", [])
     for rel in rels:
         print(f"remove if unchanged {rel}")
@@ -360,7 +477,7 @@ def copy_kit_uninstall(kit: CopyKit, home: str | None = None, dry_run: bool = Fa
         dst = target_dir / rel
         if not dst.exists():
             continue
-        if uninstall_unchanged_file(src, dst):
+        if uninstall_managed_file(src, rel, target_dir, manifest, template_manifest):
             removed += 1
             print(f"removed {rel}")
         else:

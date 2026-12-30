@@ -262,9 +262,10 @@ class OldManifestCompatibilityTests(unittest.TestCase):
             (claude_installer, "claude-code"),
             (opencode_installer, "opencode"),
         ):
-            with self.subTest(kit=kit_name):
-                paths = installer._paths(home="/tmp")
-                manifest = installer._manifest_state(paths, ["dummy.md"])
+            with self.subTest(kit=kit_name), tempfile.TemporaryDirectory() as tmp:
+                installer.install(home=tmp, yes=True)
+                manifest = json.loads(installer._paths(home=tmp).manifest_path.read_text(encoding="utf-8"))
+                self.assertIn("file_hashes", manifest)
                 self.assertIn("tool", manifest)
                 self.assertIn("kit", manifest)
                 self.assertIn("installed_at", manifest)

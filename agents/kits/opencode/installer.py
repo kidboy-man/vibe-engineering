@@ -14,7 +14,6 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 from agents import installer_core as core
 from agents.kits.opencode import rule_instructions
@@ -77,10 +76,6 @@ def _merge_agents_md(template: str, existing: str | None) -> tuple[str, str]:
 def _strip_agents_md_section(existing: str) -> tuple[str | None, bool]:
     from agents.merge_strategies import strip_marked_section
     return strip_marked_section(existing, AGENTS_BEGIN_MARKER, AGENTS_END_MARKER)
-
-
-def _manifest_state(paths: KitPaths, managed_files: Iterable[str]) -> dict:
-    return core.manifest_state(KIT_NAME, managed_files)
 
 
 def _parse_jsonc(text: str) -> dict:
@@ -146,6 +141,11 @@ def _merge_settings(paths: KitPaths, dry_run: bool, instructions_entry: str | No
     return "opencode.jsonc merged safe non-secret defaults", True
 
 
+def _retired_files(paths: KitPaths) -> list[core.RetiredFile]:
+    installed = core.load_existing_install_manifest(paths.manifest_path)
+    return core.find_retired_files(paths.config_dir, installed, _load_manifest(paths), ignore=("opencode.jsonc",))
+
+
 def _planned_changes(paths: KitPaths) -> list[str]:
     changes: list[str] = []
     for src, dst, rel in _target_files(paths):
@@ -162,6 +162,7 @@ def _planned_changes(paths: KitPaths) -> list[str]:
         else:
             changes.append(f"unchanged {rel}")
     changes.append("merge opencode.jsonc safe fragment")
+    changes.extend(item.describe() for item in _retired_files(paths))
     changes.append(f"write {MANIFEST_FILE}")
     return changes
 
@@ -196,6 +197,7 @@ def install(home: str | None = None, dry_run: bool = False, yes: bool = False, m
         return 1
 
     previous = core.load_existing_install_manifest(paths.manifest_path) or {}
+    retired = _retired_files(paths)
     owned_entry = rules.entry if add_entry else previous.get(rule_instructions.MANIFEST_KEY)
 
     paths.config_dir.mkdir(parents=True, exist_ok=True)
@@ -225,10 +227,11 @@ def install(home: str | None = None, dry_run: bool = False, yes: bool = False, m
         if changed:
             managed.append("opencode.jsonc")
 
-    state = _manifest_state(paths, managed)
-    if owned_entry:
-        state[rule_instructions.MANIFEST_KEY] = owned_entry
-    core.write_text(paths.manifest_path, json.dumps(state, indent=2) + "\n")
+    kept = core.remove_retired_files(paths.config_dir, retired)
+    # AGENTS.md is merged with user content, so its hash would prove nothing.
+    hashed = [rel for _src, _dst, rel in _target_files(paths) if rel != AGENTS_MD]
+    extra = {rule_instructions.MANIFEST_KEY: owned_entry} if owned_entry else {}
+    core.write_install_manifest(paths.manifest_path, KIT_NAME, managed, hashed, previous, kept, extra)
     print(f"wrote {paths.manifest_path}")
     return 0
 
@@ -252,6 +255,9 @@ def diff_kit(home: str | None = None) -> int:
             continue
         if core.diff_copy_style(src, dst, rel):
             any_diff = True
+    for item in _retired_files(paths):
+        any_diff = True
+        print(item.describe())
     if not any_diff:
         print("managed files match kit templates")
     return 0
@@ -346,7 +352,7 @@ def uninstall(home: str | None = None, dry_run: bool = False, yes: bool = False)
             else:
                 print(f"kept {rel} (no kit section to strip)")
             continue
-        if core.uninstall_unchanged_file(src, dst):
+        if core.uninstall_managed_file(src, rel, paths.config_dir, manifest, _load_manifest(paths)):
             removed += 1
             print(f"removed {rel}")
         else:

@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 from agents import installer_core as core
 
@@ -59,10 +58,6 @@ def _target_files(paths: KitPaths) -> list[tuple[Path, Path, str]]:
     return core.target_files(paths.template_dir, paths.claude_dir, manifest)
 
 
-def _manifest_state(paths: KitPaths, managed_files: Iterable[str]) -> dict:
-    return core.manifest_state(KIT_NAME, managed_files)
-
-
 def _merge_settings(paths: KitPaths, dry_run: bool) -> tuple[str, bool]:
     from agents.merge_strategies import json_defaults_strategy
 
@@ -86,9 +81,15 @@ def _merge_settings(paths: KitPaths, dry_run: bool) -> tuple[str, bool]:
     return "settings.json merged safe non-secret defaults", True
 
 
+def _retired_files(paths: KitPaths) -> list[core.RetiredFile]:
+    installed = core.load_existing_install_manifest(paths.manifest_path)
+    return core.find_retired_files(paths.claude_dir, installed, _load_manifest(paths), ignore=("settings.json",))
+
+
 def _planned_changes(paths: KitPaths) -> list[str]:
     changes = core.planned_changes_copy_style(_target_files(paths))
     changes.append("merge settings.json safe fragment")
+    changes.extend(item.describe() for item in _retired_files(paths))
     changes.append(f"write {MANIFEST_FILE}")
     return changes
 
@@ -116,6 +117,8 @@ def install(home: str | None = None, dry_run: bool = False, yes: bool = False, m
         print("aborted")
         return 1
 
+    installed = core.load_existing_install_manifest(paths.manifest_path)
+    retired = _retired_files(paths)
     paths.claude_dir.mkdir(parents=True, exist_ok=True)
     managed: list[str] = []
     for src, dst, rel in _target_files(paths):
@@ -129,7 +132,9 @@ def install(home: str | None = None, dry_run: bool = False, yes: bool = False, m
         if changed:
             managed.append("settings.json")
 
-    core.write_text(paths.manifest_path, json.dumps(_manifest_state(paths, managed), indent=2) + "\n")
+    kept = core.remove_retired_files(paths.claude_dir, retired)
+    hashed = [rel for _src, _dst, rel in _target_files(paths)]
+    core.write_install_manifest(paths.manifest_path, KIT_NAME, managed, hashed, installed, kept)
     print(f"wrote {paths.manifest_path}")
     return 0
 
@@ -140,6 +145,9 @@ def diff_kit(home: str | None = None) -> int:
     for src, dst, rel in _target_files(paths):
         if core.diff_copy_style(src, dst, rel):
             any_diff = True
+    for item in _retired_files(paths):
+        any_diff = True
+        print(item.describe())
     if not any_diff:
         print("managed files match kit templates")
     return 0
@@ -205,7 +213,7 @@ def uninstall(home: str | None = None, dry_run: bool = False, yes: bool = False)
         dst = paths.claude_dir / rel
         if not dst.exists():
             continue
-        if core.uninstall_unchanged_file(src, dst):
+        if core.uninstall_managed_file(src, rel, paths.claude_dir, manifest, _load_manifest(paths)):
             removed += 1
             print(f"removed {rel}")
         else:

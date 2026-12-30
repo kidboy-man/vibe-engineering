@@ -21,3 +21,12 @@ The `second-brain` kit additionally guarantees:
 - **No memory-compiler hooks**: never mutates `.claude/settings.json` for memory-compiler hooks
 - **Attributed portable wiki skills**: the kit adapts the MIT-licensed `claude-obsidian` v1.9.2 workflow names to its own qmd vault contract; it does not install the upstream plugin, scripts, or dependencies
 - **Vault data is never deleted**: `uninstall` never deletes the vault directory, `.git`, seed pages, `.gitignore`, or any user content under `raw/`, `wiki/`, `output/`. It removes only kit-owned non-secret agent config snippets and the runtime manifest
+
+## Files a newer kit no longer ships
+
+When an upgrade drops or merges a file, `install` removes the old copy so your agent stops loading it. This covers the `claude-code`, `opencode`, `codex`, `gemini` and `cursor` kits.
+
+- A file is removed only when its hash proves you did not edit it. Edited files are kept and reported on every install.
+- If a subdirectory such as `rules/` is a symlink to somewhere else, for example a dotfiles repo, its files are kept and reported. If the whole config directory is a symlink, it is treated as the config directory and old files are removed.
+- `install --dry-run` and `diff` list what would be removed.
+- Settings files and merged files such as OpenCode's `AGENTS.md` are never removed this way.
