@@ -40,6 +40,13 @@ Then: add `templates/<name>/manifest.json` plus files, register a `KitSpec` in
 (flag -> installer kwarg). `MANIFEST.in` and `tests/test_kit_contract.py` check
 that the kit is packaged and honors the shared signature.
 
+### Persona and rules
+
+The Claude Code kit's `CLAUDE.md` and `rules/*.md` are the only copies to edit.
+`python3 scripts/sync_rules.py` generates the OpenCode, Cursor, Codex and Gemini
+versions; text only some tools need lives in `scripts/partials/`. Tests fail
+when a generated file is stale.
+
 ## Build, Test, and Development Commands
 
 - `python3 -m pip install -e .` installs the package locally with the `vibe`

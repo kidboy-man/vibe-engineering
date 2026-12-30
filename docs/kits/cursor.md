@@ -52,6 +52,6 @@ Seven `.mdc` files into `.cursor/rules/`:
 | `testing-and-verification.mdc` | `false` | TDD, test quality; globs test file patterns |
 | `database-and-operations.mdc` | `false` | migrations, queries, transactions; globs DB file patterns |
 
-All except `00-persona.mdc` are generated from the Claude Code kit's rules by
+All seven are generated from the Claude Code kit's persona and rules by
 `scripts/sync_rules.py`. Contributors should edit the Claude Code copy and run
 the script.

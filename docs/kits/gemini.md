@@ -40,3 +40,6 @@ vibe kits gemini uninstall --yes
 
 Rules are embedded rather than referenced because Gemini CLI loads a single
 instructions file rather than a rules directory.
+
+Contributors: this file is generated. Edit the Claude Code kit's persona or rules (or
+`scripts/partials/` for the specialist roles), then run `python3 scripts/sync_rules.py`.

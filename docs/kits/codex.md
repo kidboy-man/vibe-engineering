@@ -20,3 +20,6 @@ vibe kits codex uninstall --yes
 `~/.codex/AGENTS.md` — a single self-contained file with the same structure as
 `GEMINI.md` in the [Gemini CLI kit](gemini.md), adapted to Codex CLI conventions. Project-level `AGENTS.md`
 files take priority over the global file.
+
+Contributors: this file is generated. Edit the Claude Code kit's persona or rules (or
+`scripts/partials/` for the specialist roles), then run `python3 scripts/sync_rules.py`.
