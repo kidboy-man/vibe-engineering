@@ -21,7 +21,7 @@
     "technical/wikify-drift.md|agents/wikify/imported_refs.py:107-125|_split_dead": "1b9ceb2a2edd",
     "technical/wikify-drift.md|agents/wikify/imported_refs.py:23-23|MAX_TREES": "e3cf21183ddb"
   },
-  "covered": "00d5d8b865369ece4ea0bba6502314bc027b6905",
+  "covered": "a2696bf8d0094db79032d29f540a9d5a0ff0d8b5",
   "imported": {
     "guides/second-brain-setup.md": "5d48939d9d4bb65c"
   },
