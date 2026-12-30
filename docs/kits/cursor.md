@@ -1,8 +1,12 @@
-# Cursor IDE Kit
+# Cursor / Grok Build Kit
 
 [← Back to README](../../README.md)
 
-Portable Cursor IDE setup for senior backend engineering. Installs rule files
+Cursor was renamed Grok Build on 2026-11-30. It
+[still reads `.cursor/rules/*.mdc`](https://docs.grok.com/build/agents-window/rules),
+so the kit keeps the name `cursor`, and `doctor` accepts either command.
+
+Portable setup for senior backend engineering. Installs rule files
 into `.cursor/rules/` as `.mdc` files. Each file has YAML frontmatter
 (`description`, `globs`, `alwaysApply`) so Cursor can selectively load rules
 based on file type.

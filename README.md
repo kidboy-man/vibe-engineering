@@ -25,7 +25,7 @@
 
 ## Why vibe-kits?
 
-You use Claude Code, Cursor, Codex, Gemini and OpenCode, and every one of them
+You use Claude Code, Cursor (now Grok Build), Codex, Gemini and OpenCode, and every one of them
 starts with a blank config. Your rules, review habits and safety limits get
 copied by hand and slowly drift apart.
 
@@ -36,7 +36,7 @@ hooks and a local second-brain. Every install can be previewed with
 overwrites your own config keys.
 
 - The same rules ship as `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` or Cursor `.mdc` files.
-- Hooks in Claude Code, Codex and Cursor stop `rm -rf ~`, force-pushes and `.env` reads before the agent runs them. They are heuristics; obfuscated commands can get past them.
+- Hooks in Claude Code, Codex and the Cursor / Grok Build desktop app stop `rm -rf ~`, force-pushes and `.env` reads before the agent runs them. They are heuristics; obfuscated commands can get past them.
 - A PRD → TRD → tickets → TDD workflow comes with a traceability checker.
 - A local Obsidian + qmd vault gives your agents notes they can search.
 
@@ -94,14 +94,19 @@ dry run: no files written
 
 Each of Claude Code, OpenCode, Gemini CLI, Codex CLI and Cursor has its own
 setup kit, named `claude-code`, `opencode`, `gemini`, `codex` and `cursor`.
-Four more kits work across tools (Gemini CLI uses only its own setup kit):
+`gemini` also covers Antigravity CLI, and `cursor` covers Grok Build, Cursor's new
+name. Four more kits work across tools (Gemini and Antigravity use only their own
+setup kit):
 
-| Kit | Claude Code | OpenCode | Codex CLI | Cursor |
-|-----|:-----------:|:--------:|:---------:|:------:|
+| Kit | Claude Code | OpenCode | Codex CLI | Cursor / Grok Build* |
+|-----|:-----------:|:--------:|:---------:|:--------------------:|
 | [`workflow`](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/workflow.md) | ✅ | ✅ | | |
 | [`guardrails`](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/guardrails.md) | ✅ | | ✅ | ✅ |
 | [`wikify`](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/wikify.md) | ✅ | | ✅ | ✅ |
 | [`second-brain`](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/second-brain.md) | ✅ | ✅ | ✅ | ✅ |
+
+\* The hooks in `guardrails`, `wikify` and `second-brain` target the desktop app. They are
+[not verified in the Grok Build terminal app](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/guardrails.md#grok-build-formerly-cursor) (`grok`).
 
 `workflow`, `guardrails` and `wikify` install only into agent config directories
 that already exist. `second-brain` creates the config files it merges into,

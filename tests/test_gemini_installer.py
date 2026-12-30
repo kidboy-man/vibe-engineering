@@ -1,10 +1,14 @@
+import io
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from agents import installer_core
 from agents.kits.gemini.installer import diff_kit, doctor, install, uninstall
 
 
@@ -92,6 +96,47 @@ class GeminiInstallerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rc = doctor(home=tmp)
             self.assertIn(rc, (0, 1))
+
+
+class AntigravityDoctorTests(unittest.TestCase):
+    """doctor accepts the Antigravity CLI binary as well as the old one."""
+
+    def _doctor(self, *binaries: str) -> tuple[int, str]:
+        found = {name: f"/bin/{name}" for name in binaries}
+        version = mock.Mock(stdout="1.0\n", stderr="")
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(out), mock.patch.object(
+            installer_core.shutil, "which", side_effect=found.get
+        ), mock.patch.object(installer_core.subprocess, "run", return_value=version):
+            rc = doctor(home=tmp)
+        return rc, out.getvalue()
+
+    def test_new_binary_alone_is_enough(self):
+        rc, out = self._doctor("agy")
+        self.assertEqual(rc, 0)
+        self.assertIn("agy: /bin/agy", out)
+        self.assertNotIn("not found", out)
+
+    def test_old_binary_alone_is_enough(self):
+        rc, out = self._doctor("gemini")
+        self.assertEqual(rc, 0)
+        self.assertIn("gemini: /bin/gemini", out)
+        self.assertNotIn("not found", out)
+
+    def test_both_binaries_are_listed(self):
+        _rc, out = self._doctor("agy", "gemini")
+        self.assertIn("agy: ", out)
+        self.assertIn("gemini: ", out)
+
+    def test_broken_old_binary_does_not_fail_doctor(self):
+        with mock.patch.object(installer_core, "report_binary", side_effect=lambda name, _message: name == "agy"):
+            rc, _out = self._doctor("agy", "gemini")
+        self.assertEqual(rc, 0)
+
+    def test_neither_binary(self):
+        rc, out = self._doctor()
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.count("not found"), 1)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ agents treat as "deny". See hooks/vibe-guardrails/guard.py for the rules.
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -289,6 +290,11 @@ def doctor(home: str | None = None) -> int:
             print(f"{agent.label}: guard installed, hook registered")
             if agent.kind == "codex":
                 print("  note: Codex skips new or changed hooks until you review and trust them once via /hooks")
+            if agent.kind == "cursor" and shutil.which("grok"):
+                print(
+                    "  warning: the guard is not verified in the Grok Build terminal app (grok), "
+                    "which documents ~/.grok/hooks instead of ~/.cursor/hooks.json"
+                )
         else:
             print(f"{agent.label}: guard installed, hook NOT registered (rerun install)")
     if core.load_existing_install_manifest(paths.manifest_path):

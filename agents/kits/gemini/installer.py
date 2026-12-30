@@ -1,8 +1,9 @@
-"""Safe installer for the portable Gemini CLI kit.
+"""Safe installer for the portable Gemini CLI / Antigravity CLI kit.
 
 Manages only portable files: GEMINI.md with embedded engineering persona, rules,
 and specialist role descriptions. Never copies credentials, auth tokens, or
-machine-specific configuration.
+machine-specific configuration. Antigravity CLI (`agy`), Google's replacement for
+Gemini CLI, reads the same ~/.gemini/GEMINI.md.
 """
 
 from __future__ import annotations
@@ -16,11 +17,12 @@ KIT_NAME = "gemini"
 
 KIT = core.CopyKit(
     kit_name=KIT_NAME,
-    label="Gemini CLI",
+    label="Gemini CLI / Antigravity CLI",
     template_dir=Path(__file__).resolve().parent / "templates" / "gemini",
     target_subdir=".gemini",
     binary="gemini",
-    missing_binary_message="gemini: not found (install the Google Gemini CLI)",
+    renamed_binary="agy",
+    missing_binary_message="agy / gemini: not found (install Antigravity CLI, or Gemini CLI if your plan still has it)",
 )
 
 

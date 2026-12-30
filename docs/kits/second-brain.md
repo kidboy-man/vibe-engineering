@@ -89,6 +89,8 @@ Existing config files are backed up before a merge rewrites them.
 | Cursor | JSON + MDC | `cursor_hook_merge_strategy` + kit-owned rule copy + `_merge_cursor_config` | `~/.cursor/hooks.json` sessionStart entry + `~/.cursor/rules/second-brain.mdc` + `~/.cursor/mcp.json` `mcpServers.qmd` entry |
 | Hermes | — | docs/sample only | No config mutation anywhere; ship docs only |
 
+The Cursor `sessionStart` hook is not verified in the Grok Build terminal app (`grok`); see [the guardrails notes](guardrails.md#grok-build-formerly-cursor).
+
 ## qmd policy
 
 `qmd` is the core search/index dependency. When qmd is on PATH, `install`

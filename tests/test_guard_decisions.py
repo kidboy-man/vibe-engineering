@@ -497,6 +497,12 @@ class DecideTests(unittest.TestCase):
                 with self.subTest(name=name, wrapped=wrapped):
                     self.assertTrue(guard.decide({**payload, "tool_input": {"command": wrapped}}))
 
+    def test_blocked_template_copy_suggests_no_clobber(self):
+        self.assertIn("cp -n config/.env.example config/.env", guard.decide(bash("cp config/.env.example config/.env")))
+        self.assertIn('cp -n .env.example "my dir/.env"', guard.decide(bash("cp .env.example 'my dir/.env'")))
+        self.assertIn("cp -n $A/.env.example $A/.env)", guard.decide(bash("cp $A/.env.example $A/.env")))
+        self.assertNotIn("cp -n", guard.decide(bash("cp .env /tmp/x")))
+
     def test_non_dict_payload_allowed(self):
         for payload in (None, [], "x", 3):
             with self.subTest(payload=payload):

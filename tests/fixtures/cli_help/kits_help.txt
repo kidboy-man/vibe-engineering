@@ -8,9 +8,9 @@ positional arguments:
     opencode            Manage the OpenCode kit
     second-brain        Manage the second-brain kit — safe scaffold of vault
                         at VIBE_SECOND_BRAIN_PATH
-    gemini              Manage the Gemini CLI kit
+    gemini              Manage the Gemini CLI / Antigravity CLI kit
     codex               Manage the Codex CLI kit
-    cursor              Manage the Cursor IDE kit
+    cursor              Manage the Cursor / Grok Build kit
     guardrails          Manage the guardrails kit — hooks that block
                         destructive commands and secret access
     wikify              Manage the wikify kit — push gate that keeps docs/wiki

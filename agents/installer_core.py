@@ -238,6 +238,7 @@ class CopyKit:
     target_subdir: str  # directory under home, e.g. ".codex"
     binary: str
     missing_binary_message: str
+    renamed_binary: str = ""  # the tool's newer command name; doctor accepts either
     missing_binary_is_failure: bool = True
     ensure_subdir: str = ""  # created on install (relative to the target dir)
     extra_doctor_dirs: tuple[tuple[str, str], ...] = ()  # (label, subdir) lines
@@ -297,7 +298,8 @@ def copy_kit_doctor(kit: CopyKit, home: str | None = None) -> int:
     for label, subdir in kit.extra_doctor_dirs:
         print(f"{label}: {target_dir / subdir}")
     _print_default_target_notice(kit, target_dir)
-    binary_ok = report_binary(kit.binary, kit.missing_binary_message)
+    installed = [name for name in (kit.renamed_binary, kit.binary) if name and shutil.which(name)]
+    binary_ok = any([report_binary(name, kit.missing_binary_message) for name in installed or [kit.binary]])
     ok = binary_ok or not kit.missing_binary_is_failure
 
     report_manifest(load_existing_install_manifest(target_dir / MANIFEST_FILE))

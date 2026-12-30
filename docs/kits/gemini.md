@@ -1,11 +1,22 @@
-# Gemini CLI Kit
+# Gemini CLI / Antigravity CLI Kit
 
 [← Back to README](../../README.md)
 
-Portable Gemini CLI setup for senior backend engineering. Installs a single
+Portable Gemini CLI and Antigravity CLI setup for senior backend engineering. Installs a single
 `GEMINI.md` file with the full persona, all six engineering rules, and specialist
 role descriptions embedded inline. Gemini CLI reads a single global
 instructions file, so no separate rule files are needed.
+
+## Antigravity CLI
+
+Google stopped serving Gemini CLI to free, AI Pro and AI Ultra accounts on
+2026-06-18; Antigravity CLI (`agy`) replaces it. It
+[reads the same `~/.gemini/GEMINI.md`](https://antigravity.google/docs/cli/gcli-migration/),
+so an existing install keeps working and the kit is still named `gemini`.
+`doctor` accepts either command.
+
+The `guardrails` kit does not cover Antigravity: its hooks use another file and
+[ignore exit code 2](https://antigravity.google/docs/hooks/).
 
 ## Commands
 

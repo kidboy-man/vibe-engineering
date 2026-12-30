@@ -56,3 +56,15 @@ not a sandbox: shell parsing can be bypassed by obfuscation.
 hook that tells the agent when an edited `.go` file is not `gofmt`-clean. Codex and
 Cursor are not covered by it. Existing hooks and settings are preserved, changed
 files are backed up, and uninstall removes only what this kit registered.
+
+## Grok Build (formerly Cursor)
+
+The desktop app's Agents Window still documents `~/.cursor/hooks.json` with the
+events this kit registers.
+
+The terminal app (`grok`) is **not verified**. Its documented hook location is
+`~/.grok/hooks/*.json`, and
+[its docs](https://docs.grok.com/build/agents-window/hooks) list only
+`PreToolUse` and `UserPromptSubmit` as events that can block. Do not assume the
+guard runs there; `vibe kits guardrails doctor` warns when `grok` is installed.
+The same applies to the Cursor hooks of the `wikify` and `second-brain` kits.

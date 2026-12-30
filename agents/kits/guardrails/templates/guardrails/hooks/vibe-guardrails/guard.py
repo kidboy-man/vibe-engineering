@@ -559,6 +559,9 @@ def _segment_reason(tokens: list[str], cwd: str, depth: int = 0) -> str | None:
         no_clobber = ("n" in letters or "--no-clobber" in args) and "f" not in letters and "--force" not in args
         if no_clobber and len(paths) == 2 and _is_template_copy(*paths):
             return None
+        if len(paths) == 2 and _is_template_copy(*paths):
+            source, target = (f'"{path}"' if re.search(r"\s", path) else path for path in paths)
+            return f"blocked: cp could overwrite '{paths[1]}' (use: cp -n {source} {target})"
     if name in FILE_READERS_WRITERS:
         inputs = [target for operator, target in redirects if operator == "<"]
         for arg in (_jq_files(args) if name in {"jq", "yq"} else args) + inputs:

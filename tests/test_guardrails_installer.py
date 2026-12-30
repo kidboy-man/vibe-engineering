@@ -6,9 +6,11 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from agents.kits.guardrails import installer
 from agents.kits.guardrails.installer import diff_kit, doctor, install, uninstall
 
 GUARD_REL = "hooks/vibe-guardrails/guard.py"
@@ -351,6 +353,22 @@ class DiffAndDoctorTests(unittest.TestCase):
             (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
             _, out = run(doctor, home=str(home))
             self.assertIn("Claude Code: guard installed, hook NOT registered", out)
+
+    def _doctor_with(self, agent: str, *binaries: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = make_home(tmp, agent)
+            do_install(home)
+            with mock.patch.object(installer.shutil, "which", side_effect=lambda name: name if name in binaries else None):
+                return run(doctor, home=str(home))
+
+    def test_doctor_warns_when_grok_terminal_app_is_installed(self):
+        rc, out = self._doctor_with(".cursor", "grok")
+        self.assertEqual(rc, 0)
+        self.assertIn("warning: the guard is not verified in the Grok Build terminal app", out)
+
+    def test_doctor_omits_grok_warning_when_it_does_not_apply(self):
+        self.assertNotIn("Grok Build terminal", self._doctor_with(".cursor")[1])
+        self.assertNotIn("Grok Build terminal", self._doctor_with(".claude", "grok")[1])
 
 
 if __name__ == "__main__":

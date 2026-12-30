@@ -1,4 +1,6 @@
-"""Safe installer for the portable Cursor IDE kit.
+"""Safe installer for the portable Cursor / Grok Build kit.
+
+Cursor was renamed Grok Build on 2026-11-30 and still reads .cursor/rules.
 
 Manages rule files under ~/.cursor/rules/ — one .mdc file per engineering rule
 plus a persona rule. Never modifies Cursor settings, extensions, or credentials.
@@ -25,11 +27,12 @@ GLOBAL_INSTALL_NOTICE = (
 
 KIT = core.CopyKit(
     kit_name=KIT_NAME,
-    label="Cursor IDE",
+    label="Cursor / Grok Build",
     template_dir=Path(__file__).resolve().parent / "templates" / "cursor",
     target_subdir=".cursor",
     binary="cursor",
-    missing_binary_message="cursor: not found in PATH (Cursor may be installed as a GUI app)",
+    renamed_binary="grok",
+    missing_binary_message="grok / cursor: not found in PATH (Grok Build, formerly Cursor, may be installed as a GUI app)",
     missing_binary_is_failure=False,
     ensure_subdir="rules",
     extra_doctor_dirs=(("rules dir", "rules"),),

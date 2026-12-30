@@ -25,7 +25,7 @@ body:
     id: tool
     attributes:
       label: AI tool and version
-      description: For example Claude Code, Cursor, Codex CLI, Gemini CLI or OpenCode, with its version.
+      description: For example Claude Code, Codex CLI, OpenCode, Cursor / Grok Build or Gemini / Antigravity CLI, with its version.
   - type: input
     id: platform
     attributes:

@@ -157,10 +157,10 @@ reading `AGENTS.md` at all needs Claude Code v2.1.277 or later; as of
 `.claude/CLAUDE.md`, `CLAUDE.local.md` or a `CLAUDE.md` above the repo, so a
 repo relying on one of those needs the pointer copied there by hand. Codex builds its
 instruction chain once at startup from the root down, capped by
-`project_doc_max_bytes` (default 32 KiB); Cursor reads root and nested
+`project_doc_max_bytes` (default 32 KiB); Cursor (now Grok Build) reads root and nested
 `AGENTS.md`. Sources: <https://code.claude.com/docs/en/memory>, the OpenAI
 Codex AGENTS.md guide (<https://learn.chatgpt.com/docs/agent-configuration/agents-md>),
-<https://cursor.com/docs/context/rules>.
+<https://docs.grok.com/build/agents-window/rules>.
 
 Commit the pointer files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) in their own
 commit **before** `vibe wikify mark`: they live outside `docs/wiki/`, so a
@@ -223,6 +223,7 @@ Limitations:
   positives go in `.wikify-allow` (see Control files).
 - Codex needs a one-time `/hooks` trust review.
 - Cursor's push-time payload shape is unverified; the hook fails open if it differs.
+- The Cursor hook is not verified in the Grok Build terminal app (`grok`); see [the guardrails notes](guardrails.md#grok-build-formerly-cursor).
 
 ## Doc sources and `vibe wikify docs`
 

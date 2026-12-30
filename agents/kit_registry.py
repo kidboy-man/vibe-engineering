@@ -167,7 +167,7 @@ KITS: dict[str, KitSpec] = {
     ),
     "gemini": KitSpec(
         name="gemini",
-        help="Manage the Gemini CLI kit",
+        help="Manage the Gemini CLI / Antigravity CLI kit",
         install=gemini_install,
         diff=gemini_diff,
         doctor=gemini_doctor,
@@ -183,7 +183,7 @@ KITS: dict[str, KitSpec] = {
     ),
     "cursor": KitSpec(
         name="cursor",
-        help="Manage the Cursor IDE kit",
+        help="Manage the Cursor / Grok Build kit",
         install=cursor_install,
         diff=cursor_diff,
         doctor=cursor_doctor,
