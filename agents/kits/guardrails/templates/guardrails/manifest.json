@@ -1,6 +1,6 @@
 {
   "kit": "guardrails",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pre-tool-use guard hooks that block catastrophic commands and secret-file access for Claude Code, Codex CLI and Cursor.",
   "managed_files": [
     "hooks/vibe-guardrails/guard.py",

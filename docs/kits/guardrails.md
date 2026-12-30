@@ -23,9 +23,15 @@ vibe kits guardrails uninstall --yes
 Only catastrophic or secret-exposing actions; everything else is allowed.
 
 - `rm -rf` on `/`, `~`, `$HOME`, `.`, `..`, or paths outside the project (`/tmp` is allowed)
-- `git push --force` / `-f` (`--force-with-lease` is allowed), `git reset --hard`, `git clean -fdx`
-- `DROP` / `TRUNCATE` passed to `psql` / `mysql` from the shell
-- Reading, copying, or writing `.env*` (not `.env.example`), `*.pem`, `id_rsa*`, `id_ed25519*`, `~/.aws/credentials`
+- `find` with `-delete` or `-exec rm` on the same targets; in the project or `/tmp` it is allowed once a filter such as `-name` comes before the delete
+- `git push --force` / `-f` / `+refspec` (`--force-with-lease` is allowed), `git reset --hard`, `git clean -fdx`, and `git clean -fd` on the whole repo
+- `DROP`, `TRUNCATE`, and `DELETE` without `WHERE` passed to `psql` / `mysql` from the shell
+- `terraform` / `tofu` / `terragrunt` `destroy` (and `apply -destroy`), `kubectl delete namespace` (`--dry-run` is allowed)
+- Reading, copying, or writing `.env*` (not `.env.example`), `*.pem`, `id_rsa*`, `id_ed25519*`, `~/.aws/credentials`, `~/.kube/config`, gcloud and Azure CLI credential files
+
+The same checks apply inside `bash -c '...'` (also `sh`, `zsh`, `dash`, `ksh`) and `eval`.
+
+Upgrading the package does not update installed hooks. Run `vibe kits guardrails install` again to get new rules.
 
 The guard exits `2` with a reason on stderr, which Claude Code, Codex CLI and
 Cursor all treat as "deny". Cursor additionally requires JSON on stdout (empty
