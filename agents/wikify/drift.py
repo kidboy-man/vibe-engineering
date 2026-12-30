@@ -350,7 +350,7 @@ def uncommitted_notice(root: Path, pages: dict[str, str]) -> str | None:
     more = f" and {len(found) - MAX_FILES_SHOWN} more" if len(found) > MAX_FILES_SHOWN else ""
     return (
         f"UNCOMMITTED: {len(found)} cited file(s) differ from HEAD: {', '.join(found[:MAX_FILES_SHOWN])}{more}. "
-        "Those edits were not checked: commit the code, then run vibe wikify mark again"
+        "Those edits were not checked: commit the code, then run vibe wikify check"
     )
 
 

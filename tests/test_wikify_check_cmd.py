@@ -147,11 +147,12 @@ class UncommittedCodeTests(CheckCase):
                 rc, text = self.check()
                 self.assertEqual(rc, 0)
                 self.assertIn(self.WARNING, text)
+                self.assertTrue(text.splitlines()[-1].startswith("ok at HEAD only"), text)
                 rc, text = self.mark()
                 self.assertEqual(rc, 0)
                 self.assertIn(self.WARNING, text)
                 self.assertGreater(text.index("UNCOMMITTED"), text.index("marked at"))
-                self.assertIn("commit the code, then run vibe wikify mark again", text)
+                self.assertIn("commit the code, then run vibe wikify check", text)
 
     def test_deleted_cited_code_is_named_too(self):
         (self.root / SVC).unlink()

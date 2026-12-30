@@ -24,6 +24,7 @@ class CheckResult:
     moved: list[drift.Finding] = field(default_factory=list)
     uncovered_areas: list[dict] = field(default_factory=list)
     references: list[dict] = field(default_factory=list)
+    uncommitted: str | None = None  # cited code differs from HEAD, which is what was judged
     unknown_names: list[dict] = field(default_factory=list)  # not in the code or the history searched
     citations: int = 0  # how much there was to check: zero means the verdict proves nothing
     citing_pages: int = 0
@@ -75,9 +76,9 @@ def _check(root: Path, ci: bool) -> CheckResult:
         result.notices.append(
             "NOTICE: could not read git history; commits are not attributed (shallow clone?)"
         )
-    uncommitted = None if ci else drift.uncommitted_notice(root, pages)
-    if uncommitted:
-        result.notices.append(uncommitted)
+    result.uncommitted = None if ci else drift.uncommitted_notice(root, pages)
+    if result.uncommitted:
+        result.notices.append(result.uncommitted)
     ignore = drift.load_ignore(root, at_head=ci)
     cited = [len(drift.page_citations(rel, text)) for rel, text in pages.items()]
     result.citations, result.citing_pages = sum(cited), sum(n > 0 for n in cited)
@@ -168,7 +169,8 @@ def render_text(result: CheckResult) -> str:
     if not result.ok:
         lines.append(f"drift found: {len(result.drift)} of {result.citations} citation(s)")
     else:
-        lines.append(f"ok: no drift in {_scope(result)}" if result.citations else NOTHING_CHECKED)
+        ok = "ok at HEAD only" if result.uncommitted else "ok"
+        lines.append(f"{ok}: no drift in {_scope(result)}" if result.citations else NOTHING_CHECKED)
     return "\n".join(lines) + "\n"
 
 
