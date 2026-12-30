@@ -84,13 +84,34 @@ def manifest_state(kit_name: str, managed_files: Iterable[str]) -> dict:
     }
 
 
+def _is_safe_rel(rel: object) -> bool:
+    """True for a plain relative path such as "rules/a.md": not absolute, no "..", no drive or backslash."""
+    return (
+        isinstance(rel, str)
+        and "\\" not in rel
+        and ":" not in rel
+        and all(part not in {"", ".", ".."} for part in rel.split("/"))
+    )
+
+
 def load_existing_install_manifest(manifest_path: Path) -> dict | None:
+    """Load an install manifest, dropping managed files that point outside the kit.
+
+    With ``--home <repo>`` the manifest may come from someone else's repository, and uninstall
+    deletes what it lists, so its paths are untrusted input.
+    """
     if not manifest_path.exists():
         return None
     try:
-        return json.loads(manifest_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except ValueError:
         return None
+    if not isinstance(manifest, dict):
+        return None
+    if "managed_files" in manifest:
+        files = manifest["managed_files"]
+        manifest["managed_files"] = [rel for rel in files if _is_safe_rel(rel)] if isinstance(files, list) else []
+    return manifest
 
 
 def resolve_home(home: str | None) -> Path:
@@ -207,7 +228,8 @@ def uninstall_unchanged_file(src: Path, dst: Path) -> bool:
     """
     if not dst.exists():
         return False
-    if src.exists() and read_text(src) == read_text(dst):
+    # An absolute or linked path can make src and dst the same file, which always "matches".
+    if src.exists() and not os.path.samefile(src, dst) and read_text(src) == read_text(dst):
         dst.unlink()
         return True
     return False
