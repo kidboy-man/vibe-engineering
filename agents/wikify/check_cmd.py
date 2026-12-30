@@ -24,7 +24,7 @@ class CheckResult:
     moved: list[drift.Finding] = field(default_factory=list)
     uncovered_areas: list[dict] = field(default_factory=list)
     references: list[dict] = field(default_factory=list)
-    unknown_names: list[dict] = field(default_factory=list)  # never seen in this repo's code
+    unknown_names: list[dict] = field(default_factory=list)  # not in the code or the history searched
     citations: int = 0  # how much there was to check: zero means the verdict proves nothing
     citing_pages: int = 0
     notices: list[str] = field(default_factory=list)
@@ -158,7 +158,7 @@ def render_text(result: CheckResult) -> str:
         lines += imported_refs.render(result.references)
     if result.unknown_names:
         lines.append(
-            f"{len(result.unknown_names)} name(s) in imported pages were never seen in this repo's code "
+            f"{len(result.unknown_names)} name(s) in imported pages were not found in the code or the history searched "
             "(often other tools' names; --json lists them)"
         )
     lines += [_safe(n) for n in result.notices]

@@ -37,8 +37,8 @@ matching, a floor not proof) and a map near its caps. It exits 1 only for `chang
 fails closed on any error. The last line says how much was checked, for example `ok: no drift in 12
 citation(s) on 3 page(s)`; when no page cites code it says `nothing checked` instead of `ok` and still
 exits 0, so a young wiki does not block a push. `DEAD SYMBOL` needs evidence from git: the code had the
-name at a commit that touched the page (up to 5 commits per page, 20 per run) and has it no longer. Names the
-code was never seen to have, usually other tools' names, are only counted; `--json` lists them under
+name at a commit that touched the page (up to 5 commits per page, 20 per run) and has it no longer. Names
+found in neither the code nor that history, usually other tools' names, are only counted; `--json` lists them under
 `unknown_names`. A shallow clone has less history, so it finds fewer dead names. `mark` stores a hash of each cited range in `docs/wiki/.wikify.json`, which
 is what lets `check` tell `changed` from `moved`; citations without a hash yet are reported as
 "no range hash yet" until the next `mark`.

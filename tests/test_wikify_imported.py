@@ -317,7 +317,7 @@ class ReferenceTests(ImportedCase):
         self.assertEqual(self.find(), [])
         self.assertEqual(self.unknown(), ["OBSIDIAN_VAULT_PATH", "mcp__query", "read_file", "lastOpenVault"])
         rc, text = quiet(check_cmd.cmd_check, self.root)
-        self.assertIn("4 name(s) in imported pages were never seen in this repo's code", text)
+        self.assertIn("4 name(s) in imported pages were not found in the code or the history searched", text)
         self.assertNotIn("read_file", text)
         data = json.loads(quiet(check_cmd.cmd_check, self.root, False, True)[1])
         self.assertEqual((data["counts"]["references"], data["counts"]["unknown_names"]), (0, 4))

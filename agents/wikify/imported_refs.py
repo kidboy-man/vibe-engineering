@@ -134,8 +134,8 @@ def find(
 ) -> tuple[list[dict], list[dict]]:
     """Report-only (findings, unknown names) for every wrapper-shaped page.
 
-    Findings are DEAD PATH, DEAD SYMBOL and STALE LINK; unknown names are identifiers this
-    repo's code was never seen to have. Ceiling: names and paths only, never proof a sentence
+    Findings are DEAD PATH, DEAD SYMBOL and STALE LINK; unknown names are identifiers
+    found neither in the code nor in the history searched. Ceiling: names and paths only, never proof a sentence
     is true."""
     root = Path(root)
     words: set[str] | None = None  # built lazily: one pass over the tracked files
