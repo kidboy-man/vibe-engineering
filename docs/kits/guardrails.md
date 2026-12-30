@@ -27,9 +27,11 @@ Only catastrophic or secret-exposing actions; everything else is allowed.
 - `git push --force` / `-f` / `+refspec` (`--force-with-lease` is allowed), `git reset --hard`, `git clean -fdx`, and `git clean -fd` on the whole repo
 - `DROP`, `TRUNCATE`, and `DELETE` without `WHERE` passed to `psql` / `mysql` from the shell
 - `terraform` / `tofu` / `terragrunt` `destroy` (and `apply -destroy`), `kubectl delete namespace` (`--dry-run` is allowed)
-- Reading, copying, or writing `.env*` (not `.env.example`), `*.pem`, `id_rsa*`, `id_ed25519*`, `~/.aws/credentials`, `~/.kube/config`, gcloud and Azure CLI credential files
+- Reading, copying, or writing `.env*` (not `.env.example`), `*.pem`, `id_rsa*`, `id_ed25519*`, `~/.aws/credentials`, `~/.kube/config`, gcloud and Azure CLI credential files. Creating `.env` from a template is allowed when it cannot overwrite one: `cp -n .env.example .env`, or `cp` right after a `[ -f .env ] ||` / `if [ ! -f .env ]; then` check
 
-The same checks apply inside `bash -c '...'` (also `sh`, `zsh`, `dash`, `ksh`) and `eval`.
+The same checks apply inside `bash -c '...'` (also `sh`, `zsh`, `dash`, `ksh`), `eval`,
+subshells, `if` / `for` / `while` bodies, `$(...)`, and behind `sudo`, `env`, `timeout`,
+`nice` or `xargs`.
 
 Upgrading the package does not update installed hooks. Run `vibe kits guardrails install` again to get new rules.
 

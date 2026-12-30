@@ -25,8 +25,22 @@ import shlex
 import sys
 
 SHELL_TOOLS = {"", "bash", "shell", "local_shell"}
-SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
-COMMAND_PREFIXES = {"sudo", "command", "env", "nohup", "time", "exec"}
+# Words that can sit in front of a command without being one.
+SHELL_KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "{", "!"}
+# Commands that run another command -> their options that take a separate value.
+COMMAND_WRAPPERS: dict[str, set[str]] = {
+    "sudo": {"-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-C", "-D", "-R", "-T", "-U"},
+    "doas": {"-u", "-C"},
+    "env": {"-u", "--unset", "-C", "--chdir"},
+    "nice": {"-n", "--adjustment"},
+    "timeout": {"-k", "--kill-after", "-s", "--signal"},
+    "xargs": {"-I", "-n", "-P", "-L", "-d", "-a", "-s", "-E", "--max-args", "--max-procs", "--delimiter", "--arg-file"},
+    "stdbuf": {"-i", "-o", "-e"},
+    "time": {"-f", "-o"},
+    "exec": {"-a"},
+    "command": set(),
+    "nohup": set(),
+}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 MAX_NESTING = 5  # `bash -c "bash -c ..."` levels to look into
 # Commands that read, copy, or write file contents; a secret path argument is only
@@ -38,7 +52,10 @@ FILE_READERS_WRITERS = {
     "jq", "yq",
 }
 # jq/yq options followed by values; the last value of --rawfile/--slurpfile is a file.
-JQ_VALUE_FLAGS = {"--arg": 2, "--argjson": 2, "--indent": 1, "-L": 1, "-p": 1, "-o": 1}
+JQ_VALUE_FLAGS = {
+    "--arg": 2, "--argjson": 2, "--indent": 1, "-L": 1, "-I": 1,
+    "-p": 1, "--input-format": 1, "-o": 1, "--output-format": 1,
+}
 JQ_FILE_FLAGS = {"--rawfile": 2, "--slurpfile": 2, "-f": 1, "--from-file": 1}
 DANGEROUS_RM_TARGETS = {"/", "/*", "~", "~/", "~/*", "*", ".", "..", "./*"}
 SECRET_BASENAMES = (
@@ -57,15 +74,32 @@ SECRET_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".pub")
 SQL_DESTRUCTIVE = re.compile(r"\b(drop|truncate)\b", re.IGNORECASE)
 SQL_DELETE = re.compile(r"\bdelete\s+from\b", re.IGNORECASE)
 SQL_STRING = re.compile(r"'[^']*'|\"[^\"]*\"")
+SQL_COMMENT = re.compile(r"(?<!^)--.*|/\*(?:.*?\*/|.*)", re.DOTALL)  # not at the start: that is a CLI flag
 SQL_WHERE = re.compile(r"\bwhere\b", re.IGNORECASE)
 # find tests that take a value. The second set actually narrows what gets deleted.
 FIND_VALUE_FLAGS = {"-type", "-maxdepth", "-mindepth", "-perm", "-user", "-group", "-printf", "-fstype"}
 FIND_FILTERS = {
     "-name", "-iname", "-path", "-ipath", "-wholename", "-regex", "-iregex", "-size", "-newer", "-samefile",
-    "-mtime", "-mmin", "-atime", "-amin", "-ctime", "-cmin",
+    "-mtime", "-mmin", "-atime", "-amin", "-ctime", "-cmin", "-inum", "-lname", "-ilname", "-iwholename",
+    "-anewer", "-cnewer",
+}
+TERRAFORM_DESTROY_FLAG = re.compile(r"--?destroy(=true)?")
+TERRAGRUNT_VALUE_FLAGS = {
+    "--working-dir", "--terragrunt-working-dir", "--config", "--terragrunt-config", "--log-level",
+    "--terragrunt-log-level", "--queue-include-dir", "--queue-exclude-dir", "--parallelism",
 }
 KUBECTL_VALUE_FLAGS = {"-n", "--namespace", "--context", "--cluster", "--user", "--kubeconfig", "-l", "--selector", "-f"}
 KUBECTL_NAMESPACE_KINDS = {"ns", "namespace", "namespaces"}
+# `[ -f X ] || cp A X` and `if [ ! -f X ]; then cp A X`: a copy that cannot overwrite X.
+_WORD = r"""["']?([\w./-]+)["']?"""
+COPY_IF_MISSING = re.compile(
+    r"((^|&&|[;(]|\b(?:if|elif|then|else|do)\b)[ \t]*(!\s+)?(?:\[\[?|\btest)\s+(!\s+)?-[ef]\s+" + _WORD + r"(?:\s+\]\]?)?\s*"
+    r"(\|\||&&|(?:;\s*)?then\b(?:\s*echo\b[^;&|\n]*[;\n])?)\s*)"
+    r"cp\s+" + _WORD + r"\s+" + _WORD + r"(?=[ \t]*(?:$|[\n;&|)]))",
+    re.MULTILINE,
+)
+SUBSTITUTION = "$_SUBSTITUTION"  # stands in for a $(...) whose output is unknown
+QUOTED_HEREDOC = re.compile(r"<<-?\s*(?=['\"\\])['\"\\](\w+)")
 PATCH_FILE_LINE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.MULTILINE)
 
 
@@ -85,17 +119,104 @@ def _tokenize(line: str) -> list[str]:
     try:
         lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
+        lexer.commenters = ""  # comments are already gone; shlex would also cut at the # in "fix#12"
         return list(lexer)
     except ValueError:  # unbalanced quotes: degrade to a crude split
         return line.split()
 
 
-def _segments(command: str) -> list[list[str]]:
+def _is_separator(token: str) -> bool:
+    """`;`, `&&`, `|` and friends, also when glued to a parenthesis as in `);`."""
+    return bool(token) and set(token) <= set(";|&()") and bool(set(token) & set(";|&"))
+
+
+def _is_template_copy(source: str, target: str) -> bool:
+    """`.env.example` -> `.env`: creates a secret file without exposing one."""
+    return source.endswith(SECRET_SAFE_SUFFIXES) and is_secret_path(target)
+
+
+def _drop_copies_if_missing(command: str) -> str:
+    """Remove template copies that only run when the target does not exist yet."""
+
+    def replace(match: re.Match[str]) -> str:
+        condition, before, outer_not, inner_not, checked, operator, source, target = match.groups()
+        checks_missing = bool(outer_not) != bool(inner_not)
+        # In `a && [ -f X ] || cp A X` the copy also runs when a fails, whatever the check says.
+        reliable = checks_missing if operator != "||" else not checks_missing and before != "&&"
+        safe = reliable and checked == target and _is_template_copy(source, target)
+        return condition + "true" if safe else match.group(0)
+
+    return COPY_IF_MISSING.sub(replace, command)
+
+
+def _closing_paren(text: str, start: int) -> int:
+    """Index of the ")" that closes the "(" just before *start*, or len(text) when it is missing."""
+    stack = [")"]
+    i = start
+    while i < len(text):
+        char, top = text[i], stack[-1]
+        if top == "'":
+            if char == "'":
+                stack.pop()
+        elif char == "\\":
+            i += 1
+        elif char == top:
+            stack.pop()
+            if not stack:
+                return i
+        elif char == '"' or (char == "'" and top == ")"):
+            stack.append(char)
+        elif char == "(" and (top == ")" or text[i - 1] == "$"):
+            stack.append(")")
+        i += 1
+    return len(text)
+
+
+def _extract_substitutions(line: str) -> tuple[str, list[str]]:
+    """Pull `$(...)`, `<(...)` and `>(...)` out of *line*; return the line with placeholders and the bodies."""
+    out: list[str] = []
+    bodies: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if char == "\\" and quote != "'":
+            out.append(line[i : i + 2])
+            i += 2
+            continue
+        if quote != "'" and (line.startswith("$(", i) or (not quote and line.startswith(("<(", ">("), i))):
+            end = _closing_paren(line, i + 2)
+            body = line[i + 2 : end]
+            bodies.append(body)
+            out.append("$PWD" if body.strip() == "pwd" else SUBSTITUTION)
+            i = end + 1
+            continue
+        if char == "#" and not quote and (i == 0 or line[i - 1].isspace()):
+            break  # comment
+        if char in "'\"" and quote in ("", char):
+            quote = "" if quote else char
+        out.append(char)
+        i += 1
+    return "".join(out), bodies
+
+
+def _segments(command: str) -> tuple[list[list[str]], list[str]]:
+    """Split a command into simple commands, plus the bodies of the substitutions found in it."""
     segments: list[list[str]] = []
+    bodies: list[str] = []
+    literal_until = ""  # delimiter of an open <<'EOF' heredoc, whose text the shell does not expand
     for line in command.splitlines():
+        if literal_until:
+            if line.strip() == literal_until:
+                literal_until = ""
+        else:
+            heredoc = QUOTED_HEREDOC.search(line)
+            line, found = _extract_substitutions(line)
+            bodies.extend(found)
+            literal_until = heredoc.group(1) if heredoc else ""
         current: list[str] = []
         for token in _tokenize(line):
-            if token in SEPARATORS:
+            if _is_separator(token):
                 if current:
                     segments.append(current)
                 current = []
@@ -103,13 +224,47 @@ def _segments(command: str) -> list[list[str]]:
                 current.append(token)
         if current:
             segments.append(current)
-    return segments
+    return segments, bodies
+
+
+def _split_redirects(tokens: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
+    """Separate `2>/dev/null`, `< file` and the like from the command: ([words], [(operator, target)])."""
+    words: list[str] = []
+    redirects: list[tuple[str, str]] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token and set(token) <= set("<>&|") and set(token) & set("<>"):
+            if words and words[-1].isdigit():
+                words.pop()  # the file descriptor in `2>`
+            redirects.append((token, tokens[i + 1] if i + 1 < len(tokens) else ""))
+            i += 2
+        else:
+            words.append(token)
+            i += 1
+    return words, redirects
 
 
 def _strip_prefixes(tokens: list[str]) -> list[str]:
+    """Drop keywords, `(`, VAR=x and wrappers such as `sudo -u me` or `timeout 5` from the front."""
     i = 0
-    while i < len(tokens) and (tokens[i] in COMMAND_PREFIXES or re.fullmatch(r"\w+=.*", tokens[i])):
-        i += 1
+    while i < len(tokens):
+        token = tokens[i]
+        wrapper = token.rsplit("/", 1)[-1]
+        if re.fullmatch(r"\w+\+?=", token) and tokens[i + 1 : i + 2] and tokens[i + 1].startswith("("):
+            return []  # array literal: a list of words, not a command
+        if token in SHELL_KEYWORDS or set(token) == {"("} or re.fullmatch(r"\w+=.*", token, re.DOTALL):
+            i += 1
+        elif wrapper in COMMAND_WRAPPERS:
+            i += 1
+            while i < len(tokens) and tokens[i].startswith("-"):
+                if wrapper == "command" and set(tokens[i]) & {"v", "V"}:
+                    return []  # only looks the command up
+                i += 2 if tokens[i] in COMMAND_WRAPPERS[wrapper] else 1
+            if wrapper == "timeout":
+                i += 1  # the duration
+        else:
+            break
     return tokens[i:]
 
 
@@ -139,6 +294,8 @@ def _is_broad_target(target: str, cwd: str) -> bool:
     target = _expand_pwd(target, cwd)
     if target.startswith("/") and _inside(target, "/tmp") and ".." not in target.split("/"):
         return False
+    if target.endswith("/*") and _covers_cwd(target[:-1], cwd):
+        return True
     return (
         target in DANGEROUS_RM_TARGETS
         or target.startswith(("~", "$HOME", "${HOME}"))
@@ -171,22 +328,41 @@ def _find_reason(args: list[str], cwd: str) -> str | None:
         roots.append(args[i])
         i += 1
     # find evaluates left to right, so only filters placed before the action narrow it.
-    deletes = filtered = unfiltered_delete = False
+    deletes = filtered = unfiltered_delete = negated = False
+    groups: list[tuple[bool, bool]] = []  # per open "(": (filtered outside, every "or" branch filtered so far)
     while i < len(args):
         flag = args[i]
+        if flag in {"!", "-not"}:
+            negated = True
+            i += 1
+            continue
+        if negated and flag == "(":  # `! ( ... )` matches almost everything: not a filter
+            depth = 1
+            while depth and i + 1 < len(args):
+                i += 1
+                depth += {"(": 1, ")": -1}.get(args[i], 0)
         runs_rm = flag in {"-exec", "-execdir", "-ok", "-okdir"} and args[i + 1 : i + 2]
         if flag == "-delete" or (runs_rm and runs_rm[0].rsplit("/", 1)[-1] == "rm"):
             deletes = True
-            unfiltered_delete = unfiltered_delete or not filtered
+            unfiltered_delete = unfiltered_delete or not (filtered or any(outer for outer, _ in groups))
+        elif flag == "(":
+            groups.append((filtered, True))
+            filtered = False
+        elif flag == ")" and groups:
+            outer, branches = groups.pop()
+            filtered = outer or (branches and filtered)
         elif flag in {"-o", "-or", ","}:
+            if groups:
+                groups[-1] = (groups[-1][0], groups[-1][1] and filtered)
             filtered = False  # filters on the other side of an "or" do not apply here
         elif flag == "-empty":
-            filtered = True
-        elif flag in FIND_FILTERS:
-            filtered = True
+            filtered = filtered or not negated
+        elif flag in FIND_FILTERS or flag.startswith("-newer"):
+            filtered = filtered or not negated
             i += 1
         elif flag in FIND_VALUE_FLAGS:
             i += 1
+        negated = False
         i += 1
     if not deletes:
         return None
@@ -270,7 +446,7 @@ def _sql_reason(args: list[str]) -> str | None:
     # An odd quote count means the statement continues on a line we cannot see here.
     if sql.count('"') % 2 or sql.count("'") % 2:
         return None
-    statements = SQL_STRING.sub("''", sql).split(";")
+    statements = [part for arg in args for part in SQL_COMMENT.sub("", SQL_STRING.sub("''", arg)).split(";")]
     if any(SQL_DELETE.search(part) and not SQL_WHERE.search(part) for part in statements):
         return "blocked: SQL DELETE without WHERE from the shell"
     return None
@@ -279,11 +455,15 @@ def _sql_reason(args: list[str]) -> str | None:
 def _terraform_reason(name: str, args: list[str]) -> str | None:
     if {"-help", "--help", "-h"} & set(args):
         return None
-    words = [a for a in args if not a.startswith("-")]
+    words = [
+        arg
+        for previous, arg in zip(["", *args], args)
+        if not arg.startswith("-") and not (name == "terragrunt" and previous in TERRAGRUNT_VALUE_FLAGS)
+    ]
     sub = words[0] if words else ""
     if name == "terragrunt" and sub in {"run", "run-all", "stack"}:
         sub = next((w for w in words[1:] if w in {"destroy", "apply"}), "")
-    if sub == "destroy" or (sub == "apply" and {"-destroy", "--destroy"} & set(args)):
+    if sub == "destroy" or (sub == "apply" and any(TERRAFORM_DESTROY_FLAG.fullmatch(a) for a in args)):
         return f"blocked: {name} destroy tears down real infrastructure"
     return None
 
@@ -344,13 +524,17 @@ def _jq_files(args: list[str]) -> list[str]:
 
 
 def _segment_reason(tokens: list[str], cwd: str, depth: int = 0) -> str | None:
-    tokens = _strip_prefixes(tokens)
+    words, redirects = _split_redirects(tokens)
+    for operator, target in redirects:
+        if ">" in operator and is_secret_path(target):
+            return f"blocked: writing to secret file '{target}'"
+    tokens = _strip_prefixes(words)
     if not tokens:
         return None
     name, args = tokens[0].rsplit("/", 1)[-1], tokens[1:]
 
     nested = _nested_command(name, args)
-    if nested is not None and depth < MAX_NESTING:
+    if nested is not None:
         reason = _shell_reason(nested, cwd, depth + 1)
     elif name == "rm":
         reason = _rm_reason(args, cwd)
@@ -369,19 +553,30 @@ def _segment_reason(tokens: list[str], cwd: str, depth: int = 0) -> str | None:
     if reason:
         return reason
 
-    for i, token in enumerate(tokens):
-        if token in {">", ">>"} and i + 1 < len(tokens) and is_secret_path(tokens[i + 1]):
-            return f"blocked: writing to secret file '{tokens[i + 1]}'"
+    if name == "cp":
+        paths = [a for a in args if not a.startswith("-")]
+        letters = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
+        no_clobber = ("n" in letters or "--no-clobber" in args) and "f" not in letters and "--force" not in args
+        if no_clobber and len(paths) == 2 and _is_template_copy(*paths):
+            return None
     if name in FILE_READERS_WRITERS:
-        for arg in _jq_files(args) if name in {"jq", "yq"} else args:
+        inputs = [target for operator, target in redirects if operator == "<"]
+        for arg in (_jq_files(args) if name in {"jq", "yq"} else args) + inputs:
             if is_secret_path(arg):
                 return f"blocked: '{name}' on secret file '{arg}'"
     return None
 
 
 def _shell_reason(command: str, cwd: str, depth: int = 0) -> str | None:
-    for tokens in _segments(command):
+    if depth > MAX_NESTING:
+        return None
+    segments, bodies = _segments(_drop_copies_if_missing(command))
+    for tokens in segments:
         reason = _segment_reason(tokens, cwd, depth)
+        if reason:
+            return reason
+    for body in bodies:
+        reason = _shell_reason(body, cwd, depth + 1)
         if reason:
             return reason
     return None
