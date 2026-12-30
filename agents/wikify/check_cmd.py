@@ -24,6 +24,9 @@ class CheckResult:
     moved: list[drift.Finding] = field(default_factory=list)
     uncovered_areas: list[dict] = field(default_factory=list)
     references: list[dict] = field(default_factory=list)
+    unknown_names: list[dict] = field(default_factory=list)  # not in the code or the history searched
+    citations: int = 0  # how much there was to check: zero means the verdict proves nothing
+    citing_pages: int = 0
     notices: list[str] = field(default_factory=list)
     unbaselined_changed: int = 0
     suggestions: list[str] = field(default_factory=list)
@@ -37,6 +40,9 @@ class CheckResult:
             "uncovered_areas": len(self.uncovered_areas),
             "references": len(self.references),
             "unbaselined_changed": self.unbaselined_changed,
+            "citations": self.citations,
+            "citing_pages": self.citing_pages,
+            "unknown_names": len(self.unknown_names),
         }
 
 
@@ -70,6 +76,8 @@ def _check(root: Path, ci: bool) -> CheckResult:
             "NOTICE: could not read git history; commits are not attributed (shallow clone?)"
         )
     ignore = drift.load_ignore(root, at_head=ci)
+    cited = [len(drift.page_citations(rel, text)) for rel, text in pages.items()]
+    result.citations, result.citing_pages = sum(cited), sum(n > 0 for n in cited)
     done = drift.classify(root, pages, st, tracked, ignore, st["covered"])
     found = drift.attribute(done.findings, touched or {})
     result.drift = [f for f in found if f.category in FAILING]
@@ -84,7 +92,7 @@ def _check(root: Path, ci: bool) -> CheckResult:
             if base is None or touched is None
             else sum(cite.path in touched for _, cite in done.unhashed)
         )
-    result.references = imported_refs.find(root, pages, tracked, ignore)
+    result.references, result.unknown_names = imported_refs.find(root, pages, tracked, ignore)
     _map_hygiene(result, pages.get("index.md", ""))
     edited, _ = imported.edited_pages(pages, st)
     result.notices.extend(f"IMPORTED PAGE EDITED: {rel}" for rel in edited)
@@ -120,6 +128,13 @@ def _detail(f: drift.Finding) -> str:
     return f" ({'; '.join(bits)})" if bits else ""
 
 
+NOTHING_CHECKED = "nothing checked: no wiki page cites code, so drift cannot be detected"
+
+
+def _scope(result: CheckResult) -> str:
+    return f"{result.citations} citation(s) on {result.citing_pages} page(s)"
+
+
 def render_text(result: CheckResult) -> str:
     if result.error:
         return f"check failed: {result.error}\n"
@@ -141,8 +156,16 @@ def render_text(result: CheckResult) -> str:
     if result.references:
         lines.append(f"references (name-only matching is a floor, not proof): {len(result.references)}")
         lines += imported_refs.render(result.references)
+    if result.unknown_names:
+        lines.append(
+            f"{len(result.unknown_names)} name(s) in imported pages were not found in the code or the history searched "
+            "(often other tools' names; --json lists them)"
+        )
     lines += [_safe(n) for n in result.notices]
-    lines.append("ok: no drift" if result.ok else f"drift found: {len(result.drift)} citation(s)")
+    if not result.ok:
+        lines.append(f"drift found: {len(result.drift)} of {result.citations} citation(s)")
+    else:
+        lines.append(f"ok: no drift in {_scope(result)}" if result.citations else NOTHING_CHECKED)
     return "\n".join(lines) + "\n"
 
 
@@ -155,7 +178,10 @@ def render_ci(result: CheckResult) -> str:
     if result.references:  # a hook prints this on every push: the count, not the list
         lines.append(f"references: {len(result.references)} (name-only matches; run vibe wikify check to list)")
     lines += [_safe(n) for n in result.notices]
-    lines.append("ok" if result.ok else f"drift: {len(result.drift)}")
+    if not result.ok:
+        lines.append(f"drift: {len(result.drift)}")
+    else:
+        lines.append(f"ok: {_scope(result)}" if result.citations else NOTHING_CHECKED)
     return "\n".join(lines) + "\n"
 
 
@@ -172,6 +198,7 @@ def render_json(result: CheckResult) -> str:
         "moved": [item(f) for f in result.moved],
         "uncovered_areas": result.uncovered_areas,
         "references": result.references,
+        "unknown_names": result.unknown_names,
         "suggestions": result.suggestions,
         "notices": result.notices,
         "error": result.error,
@@ -228,6 +255,8 @@ def render_sync(result: CheckResult) -> str:
     for n, (_, label, where, action) in enumerate(items, 1):
         lines.append(_safe(f"  {n}. {label:<9} {where}  {action}"))
     lines += [_safe(n) for n in result.notices]
+    if not result.citations:
+        lines.append(NOTHING_CHECKED)
     if result.suggestions:
         lines.append("suggestions:")
         lines += [_safe(f"  {text}") for text in result.suggestions]

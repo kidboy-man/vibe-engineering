@@ -20,10 +20,11 @@ FINDING = {
 }
 SCHEMA = {
     "type": "object",
-    "required": ["ok", "counts", "drift", "moved", "uncovered_areas", "references", "notices", "error"],
+    "required": ["ok", "counts", "drift", "moved", "uncovered_areas", "references", "unknown_names", "notices", "error"],
     "properties": {
         "counts": {"type": "object", "required": [
-            "moved", "changed", "missing", "uncovered_areas", "references", "unbaselined_changed"]},
+            "moved", "changed", "missing", "uncovered_areas", "references", "unbaselined_changed",
+            "citations", "citing_pages", "unknown_names"]},
         "drift": {"type": "array", "items": FINDING},
         "moved": {"type": "array", "items": FINDING},
         "uncovered_areas": {"type": "array", "items": {
@@ -48,6 +49,25 @@ class CheckVerdictTests(CheckCase):
         rc, text = self.check()
         self.assertEqual(rc, 0)
         self.assertIn("ok", text)
+
+    def test_verdict_says_how_much_was_checked(self):
+        for ci in (False, True):
+            _, text = self.check(ci=ci)
+            self.assertIn("1 citation(s) on 1 page(s)", text.splitlines()[-1])
+        counts = self.data()[1]["counts"]
+        self.assertEqual((counts["citations"], counts["citing_pages"]), (1, 1))
+
+    def test_a_wiki_that_cites_nothing_never_says_ok(self):
+        self.page("# Notes\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "drop the citation")
+        for ci in (False, True):
+            rc, text = self.check(ci=ci)
+            self.assertEqual(rc, 0)  # a young wiki must not block a push
+            self.assertTrue(text.splitlines()[-1].startswith("nothing checked"), text)
+            self.assertNotIn("ok", text.splitlines()[-1])
+        self.assertIn("nothing checked", quiet(check_cmd.cmd_sync, self.root)[1])
+        self.assertEqual(self.data()[1]["counts"]["citations"], 0)
 
     def test_only_moved_exits_zero_and_is_listed_as_healable(self):
         self.insert_lines_above(2)

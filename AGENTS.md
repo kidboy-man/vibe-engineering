@@ -58,6 +58,9 @@ when a generated file is stale.
 - `vibe kits <kit> install --dry-run --yes` checks installer behavior without
   writing managed files.
 
+CI also checks `docs/wiki/` against the code. When it reports drift, run `vibe wikify sync`, read the
+cited code, correct the page, then run `vibe wikify mark` and commit `docs/wiki` in the same PR.
+
 ## Coding Style & Naming Conventions
 
 Use standard Python 3.10+ style with 4-space indentation, small functions, and

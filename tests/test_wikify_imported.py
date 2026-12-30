@@ -260,7 +260,75 @@ class ReferenceTests(ImportedCase):
     def find(self, at_head=False):
         from agents.wikify import drift
         pages = drift.read_pages(self.root, at_head)
-        return imported_refs.find(self.root, pages, set(gitview.tracked_files(self.root)), [])
+        return imported_refs.find(self.root, pages, set(gitview.tracked_files(self.root)), [])[0]
+
+    def unknown(self):
+        from agents.wikify import drift
+        pages = drift.read_pages(self.root, False)
+        found = imported_refs.find(self.root, pages, set(gitview.tracked_files(self.root)), [])[1]
+        return [f["token"] for f in found]
+
+    def commit_all(self, msg="change"):
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", msg)
+
+    def test_a_name_removed_from_the_code_is_dead(self):
+        (self.root / "src/pay.py").write_text("def Nonexistent_symbol():\n    pass\n")
+        self.set_body()
+        self.commit_all("doc and code")
+        self.assertNotIn("DEAD SYMBOL", [f["kind"] for f in self.find()])
+        (self.root / "src/pay.py").write_text("def renamed():\n    pass\n")
+        self.commit_all("rename")
+        self.assertIn(("DEAD SYMBOL", "Nonexistent_symbol"), self.kinds(self.find()))
+        self.assertEqual(self.unknown(), [])
+
+    def test_a_removal_older_than_the_last_doc_edit_is_still_dead(self):
+        (self.root / "src/pay.py").write_text("def old_name():\n    pass\n")
+        self.set_body("# T\n\n`old_name`\n")
+        self.commit_all("doc and code")
+        (self.root / "src/pay.py").write_text("x = 1\n")
+        self.commit_all("remove")
+        self.set_body("# T\n\n`old_name` and a later edit\n")
+        self.commit_all("edit the doc")
+        self.assertEqual(self.kinds(self.find()), [("DEAD SYMBOL", "old_name")])
+
+    def test_a_doc_moved_into_the_wiki_keeps_its_history(self):
+        (self.root / "src/pay.py").write_text("def old_name():\n    pass\n")
+        prose = "# Guide\n\n" + "A line of prose that stays the same.\n" * 20 + "`old_name`\n"
+        (self.root / "docs/guide.md").write_text(prose)
+        self.commit_all("doc and code")
+        (self.root / "src/pay.py").write_text("x = 1\n")
+        self.commit_all("remove")
+        git(self.root, "mv", "docs/guide.md", "docs/wiki/w/guide.md")
+        (self.root / "docs/wiki/w/guide.md").write_text(adopt_plan.wrap("docs/guide.md", prose))
+        self.commit_all("adopt")
+        self.assertIn(("DEAD SYMBOL", "old_name"), self.kinds(self.find()))
+
+    def test_a_long_history_is_sampled_with_both_ends(self):
+        commits = [f"c{n}" for n in range(100)]
+        picked = imported_refs._spread(commits)
+        self.assertEqual(len(picked), imported_refs.MAX_PAGE_TREES)
+        self.assertEqual((picked[0], picked[-1]), ("c0", "c99"))
+        self.assertEqual(imported_refs._spread(commits[:3]), commits[:3])
+
+    def test_names_the_code_never_had_are_counted_not_listed_as_dead(self):
+        self.set_body("# T\n\n`OBSIDIAN_VAULT_PATH` `mcp__query` `read_file` `lastOpenVault`\n")
+        self.commit_all()
+        self.assertEqual(self.find(), [])
+        self.assertEqual(self.unknown(), ["OBSIDIAN_VAULT_PATH", "mcp__query", "read_file", "lastOpenVault"])
+        rc, text = quiet(check_cmd.cmd_check, self.root)
+        self.assertIn("4 name(s) in imported pages were not found in the code or the history searched", text)
+        self.assertNotIn("read_file", text)
+        data = json.loads(quiet(check_cmd.cmd_check, self.root, False, True)[1])
+        self.assertEqual((data["counts"]["references"], data["counts"]["unknown_names"]), (0, 4))
+        self.assertEqual(len(data["unknown_names"]), 4)
+        self.assertNotIn("read_file", quiet(check_cmd.cmd_sync, self.root)[1])
+
+    def test_a_git_failure_reports_names_as_unknown_not_dead(self):
+        self.set_body("# T\n\n`read_file`\n")
+        self.commit_all()
+        with mock.patch.object(gitview, "names_in_commits", return_value=None):
+            self.assertEqual((self.find(), self.unknown()), ([], ["read_file"]))
 
     def kinds(self, found):
         return sorted((f["kind"], f["token"]) for f in found)
@@ -270,9 +338,9 @@ class ReferenceTests(ImportedCase):
         found = self.find()
         self.assertEqual(self.kinds(found), [
             ("DEAD PATH", "docs/removed.md"),
-            ("DEAD SYMBOL", "Nonexistent_symbol"),
             ("STALE LINK", "../gone.md"),
         ])
+        self.assertEqual(self.unknown(), ["Nonexistent_symbol"])
         self.assertTrue(all(f["page"] == "w/overview.md" and f["line"] >= 3 for f in found))
 
     def test_partial_paths_and_qualified_names_are_not_dead_paths(self):
@@ -294,7 +362,7 @@ class ReferenceTests(ImportedCase):
     def test_unregistered_wrapper_pages_are_scanned_too(self):
         self.set_body()
         state.save(self.root, state.load(self.root)["covered"], imported={})
-        self.assertEqual(len(self.find()), 3)
+        self.assertEqual(len(self.find()), 2)
 
     def test_ordinary_pages_are_not_scanned(self):
         (self.root / "docs/wiki/plain.md").write_text("`docs/removed.md` (src: src/app.py:1-1)\n")
@@ -307,7 +375,9 @@ class ReferenceTests(ImportedCase):
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "files")
         self.set_body("# T\n\n`OnlySecret` `OnlyInMarkdown`\n")
-        self.assertEqual(self.kinds(self.find()), [("DEAD SYMBOL", "OnlyInMarkdown"), ("DEAD SYMBOL", "OnlySecret")])
+        self.commit_all()
+        self.assertEqual(self.find(), [])  # neither file is code, now or in history
+        self.assertEqual(self.unknown(), ["OnlySecret", "OnlyInMarkdown"])
 
     def test_a_token_that_looks_like_a_secret_is_never_echoed(self):
         self.set_body("# T\n\n`AKIAABCDEFGHIJKLMNOP` and `" + "x" * 300 + "`\n")
@@ -333,15 +403,15 @@ class ReferenceTests(ImportedCase):
         git(self.root, "commit", "-q", "-m", "page with references")  # --ci judges what is committed
         rc_ci, ci_text = quiet(check_cmd.cmd_check, self.root, True)
         self.assertEqual(rc_ci, 0)
-        self.assertIn("references: 3", ci_text)
+        self.assertIn("references: 2", ci_text)
         self.assertNotIn("docs/removed.md", ci_text)  # the concise gate output is a count only
 
     def test_json_lists_references(self):
         self.set_body()
         rc, text = quiet(check_cmd.cmd_check, self.root, False, True)
         data = json.loads(text)
-        self.assertEqual(data["counts"]["references"], 3)
-        self.assertEqual({r["kind"] for r in data["references"]}, {"DEAD PATH", "DEAD SYMBOL", "STALE LINK"})
+        self.assertEqual(data["counts"]["references"], 2)
+        self.assertEqual({r["kind"] for r in data["references"]}, {"DEAD PATH", "STALE LINK"})
 
 
 class FixLinksTests(ImportedCase):
