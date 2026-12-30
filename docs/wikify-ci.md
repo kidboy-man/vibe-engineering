@@ -5,7 +5,8 @@ a plain terminal, an IDE or CI. It is read-only and deterministic: no model, no 
 
 What fails the check: a citation whose cited lines were `changed`, or whose file or symbol is
 `missing`. What only warns: `moved` citations (heal them with `vibe wikify reanchor --apply`),
-`uncovered` code areas, edited imported pages, a map near its caps. `--ci` judges the **committed**
+`uncovered` code areas, edited imported pages, a map near its caps. A wiki that cites no code passes,
+but the output says `nothing checked` rather than `ok`. `--ci` judges the **committed**
 wiki at HEAD, so a dirty working tree cannot change the result. Any internal error is a failure
 (fail closed).
 

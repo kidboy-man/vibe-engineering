@@ -19,6 +19,8 @@ from agents.wikify.state import WIKI_DIR
 
 MAX_REFERENCES = 500
 MAX_TOKEN = 200
+MAX_PAGE_TREES = 5  # commits of one page whose code is searched for a name
+MAX_TREES = 20  # and per run: this feeds the push hook, which has a deadline
 FLOOR_NOTICE = "NOTICE: reference checks match names and paths only; a hit is a floor, not proof"
 _TICKS = re.compile(r"`([^`\n]+)`")
 _LINK = adopt_refs._LINK
@@ -34,15 +36,19 @@ def _read_text(root: Path, rel: str) -> str | None:
     return adopt_refs._read(root, rel)
 
 
+def _is_code(rel: str, ignore: list[str]) -> bool:
+    return not (
+        rel.startswith(WIKI_DIR) or rel.lower().endswith(_PROSE)
+        or is_secret_path(rel) or citations.is_ignored(rel, ignore)
+    )
+
+
 def _words(root: Path, tracked: set[str], ignore: list[str]) -> set[str]:
     """Every identifier-like word in tracked code and config; the wiki, prose files, secret
     and ignored paths do not count (a doc mentioning a name is not the code defining it)."""
     found: set[str] = set()
     for rel in sorted(tracked):
-        if (
-            rel.startswith(WIKI_DIR) or rel.lower().endswith(_PROSE)
-            or is_secret_path(rel) or citations.is_ignored(rel, ignore)
-        ):
+        if not _is_code(rel, ignore):
             continue
         text = _read_text(root, rel)
         if text is not None:
@@ -90,16 +96,52 @@ def _tokens(body: str, offset: int):
                 yield n, "link", target
 
 
+def _spread(commits: list[str]) -> list[str]:
+    """At most MAX_PAGE_TREES of ``commits``, evenly spaced, always the newest and the oldest."""
+    if len(commits) <= MAX_PAGE_TREES:
+        return commits
+    last = len(commits) - 1
+    return [commits[i * last // (MAX_PAGE_TREES - 1)] for i in range(MAX_PAGE_TREES)]
+
+
+def _split_dead(root: Path, absent: list[dict], ignore: list[str]) -> tuple[list[dict], list[dict]]:
+    """(dead, unknown) for names no code has at HEAD. Dead needs evidence: the code had the name
+    at a commit that touched the page. Without it the name is usually another tool's."""
+    trees: dict[str, set[str]] = {}
+    used: set[str] = set()
+    for rel in sorted({f["page"] for f in absent}):
+        commits = _spread(gitview.commits_of_file(root, WIKI_DIR + rel))
+        if len(used.union(commits)) <= MAX_TREES:
+            trees[rel] = set(commits)
+            used.update(commits)
+    names = sorted({_name(f["token"]) for f in absent})
+    hits = gitview.names_in_commits(root, sorted(used), names) or []
+    seen = {(commit, name) for commit, path, name in hits if _is_code(path, ignore)}
+    dead: list[dict] = []
+    unknown: list[dict] = []
+    for f in absent:
+        proven = any((commit, _name(f["token"])) in seen for commit in trees.get(f["page"], ()))
+        (dead if proven else unknown).append(f)
+    return dead, unknown
+
+
+def _name(token: str) -> str:
+    return re.split(r"\.|::", token.removesuffix("()"))[-1]
+
+
 def find(
     root: Path, pages: dict[str, str], tracked: set[str], ignore: list[str]
-) -> list[dict]:
-    """Report-only findings for every wrapper-shaped page: DEAD PATH, DEAD SYMBOL, STALE LINK.
+) -> tuple[list[dict], list[dict]]:
+    """Report-only (findings, unknown names) for every wrapper-shaped page.
 
-    Ceiling: names and paths only. A hit is a floor, never proof a sentence is true."""
+    Findings are DEAD PATH, DEAD SYMBOL and STALE LINK; unknown names are identifiers this
+    repo's code was never seen to have. Ceiling: names and paths only, never proof a sentence
+    is true."""
     root = Path(root)
     words: set[str] | None = None  # built lazily: one pass over the tracked files
     tails: set[str] | None = None
     out: list[dict] = []
+    absent: list[dict] = []
     wiki_pages = {WIKI_DIR + rel for rel in pages}
     for rel in sorted(pages):
         parsed = _body(pages[rel])
@@ -119,16 +161,22 @@ def find(
             elif kind == "symbol":
                 if words is None:
                     words = _words(root, tracked, ignore)
-                name = re.split(r"\.|::", token.removesuffix("()"))[-1]
-                if name not in words:
-                    out.append({"page": rel, "line": line, "kind": "DEAD SYMBOL", "token": token})
+                if _name(token) not in words:
+                    absent.append({"page": rel, "line": line, "kind": "DEAD SYMBOL", "token": token})
             else:
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(WIKI_DIR + rel), token))
                 if target not in tracked and target not in wiki_pages:
                     out.append({"page": rel, "line": line, "kind": "STALE LINK", "token": token})
-            if len(out) >= MAX_REFERENCES:
-                return out
-    return out
+            if len(out) + len(absent) >= MAX_REFERENCES:
+                return _merge(root, out, absent, ignore)
+    return _merge(root, out, absent, ignore)
+
+
+def _merge(
+    root: Path, out: list[dict], absent: list[dict], ignore: list[str]
+) -> tuple[list[dict], list[dict]]:
+    dead, unknown = _split_dead(root, absent, ignore) if absent else ([], [])
+    return sorted(out + dead, key=lambda f: (f["page"], f["line"])), unknown
 
 
 def render(found: list[dict]) -> list[str]:

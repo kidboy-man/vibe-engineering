@@ -247,6 +247,32 @@ def deleted_since(root: Path, base: str) -> list[str]:
     return _lines(result) if result.returncode == 0 else []
 
 
+def commits_of_file(root: Path, rel: str) -> list[str]:
+    """Commits that touched ``rel``, newest first, following renames; [] on error."""
+    result = run_git(root, "log", "--follow", "--format=%H", f"-n{MAX_LOG_COMMITS}", "--", rel)
+    return _lines(result) if result.returncode == 0 else []
+
+
+def names_in_commits(
+    root: Path, commits: list[str], names: list[str]
+) -> list[tuple[str, str, str]] | None:
+    """``(commit, path, name)`` for each whole-word use of ``names`` in the trees of ``commits``;
+    None on error or timeout. Prints only the names asked for, never the surrounding line."""
+    if not commits or not names:
+        return []
+    args = [arg for name in names for arg in ("-e", name)]
+    result = run_git(root, "grep", "-I", "-z", "-o", "-w", "-F", "--no-color", *args, *commits, "--")
+    if result.returncode not in (0, 1):  # 1: no match
+        return None
+    out: set[tuple[str, str, str]] = set()
+    for line in result.stdout.splitlines():
+        where, sep, name = line.partition("\0")
+        commit, colon, path = where.partition(":")
+        if sep and colon:
+            out.add((commit, path, name))
+    return sorted(out)
+
+
 def files_in_commit(root: Path, commit: str) -> list[str] | None:
     """Paths touched by ``commit`` itself (works for root commits)."""
     result = run_git(
