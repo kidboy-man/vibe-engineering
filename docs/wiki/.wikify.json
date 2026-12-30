@@ -18,10 +18,10 @@
     "technical/wikify-drift.md|agents/wikify/drift.py:188-208|map_range": "5b13391284f7",
     "technical/wikify-drift.md|agents/wikify/drift.py:211-251|_classify_one": "b95cb0489864",
     "technical/wikify-drift.md|agents/wikify/drift.py:22-25|range_hash": "f649476ee15a",
-    "technical/wikify-drift.md|agents/wikify/imported_refs.py:107-125|_split_dead": "9985a6777442",
+    "technical/wikify-drift.md|agents/wikify/imported_refs.py:107-125|_split_dead": "1b9ceb2a2edd",
     "technical/wikify-drift.md|agents/wikify/imported_refs.py:23-23|MAX_TREES": "e3cf21183ddb"
   },
-  "covered": "10ec679c70a439e6257c063577e9c67929e8e12b",
+  "covered": "00d5d8b865369ece4ea0bba6502314bc027b6905",
   "imported": {
     "guides/second-brain-setup.md": "5d48939d9d4bb65c"
   },
