@@ -12,8 +12,8 @@
     "technical/installer-safety.md|agents/installer_core.py:279-288|RetiredFile": "87b1277a706b",
     "technical/installer-safety.md|agents/installer_core.py:291-306|find_retired_files": "b39bbbfe63de",
     "technical/installer-safety.md|agents/installer_core.py:309-323|remove_retired_files": "335548b07b8f",
-    "technical/wikify-drift.md|agents/wikify/check_cmd.py:134-134|NOTHING_CHECKED": "2376d8a18e85",
-    "technical/wikify-drift.md|agents/wikify/check_cmd.py:49-54|run_check": "b0b9264deff9",
+    "technical/wikify-drift.md|agents/wikify/check_cmd.py:135-135|NOTHING_CHECKED": "2376d8a18e85",
+    "technical/wikify-drift.md|agents/wikify/check_cmd.py:50-55|run_check": "b0b9264deff9",
     "technical/wikify-drift.md|agents/wikify/drift.py:121-129|moved_hashes": "03d022db853b",
     "technical/wikify-drift.md|agents/wikify/drift.py:188-208|map_range": "5b13391284f7",
     "technical/wikify-drift.md|agents/wikify/drift.py:211-251|_classify_one": "b95cb0489864",
@@ -21,7 +21,7 @@
     "technical/wikify-drift.md|agents/wikify/imported_refs.py:107-125|_split_dead": "1b9ceb2a2edd",
     "technical/wikify-drift.md|agents/wikify/imported_refs.py:23-23|MAX_TREES": "e3cf21183ddb"
   },
-  "covered": "f19f3f64f175a980865517203645b1f8b213653c",
+  "covered": "bdb206061d9d65cf1eb7e7e48ee01969f0d9483c",
   "imported": {
     "guides/second-brain-setup.md": "5d48939d9d4bb65c"
   },

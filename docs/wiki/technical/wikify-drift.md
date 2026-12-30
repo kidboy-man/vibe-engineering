@@ -7,9 +7,9 @@ true, and it does not notice a change in a function that the cited code calls. (
 
 Any edit inside a cited range counts as `changed`, comments and whitespace included. (src: agents/wikify/drift.py:188-208 `map_range`)
 
-Any internal error is a failing verdict, because the result gates pushes. (src: agents/wikify/check_cmd.py:49-54 `run_check`)
+Any internal error is a failing verdict, because the result gates pushes. (src: agents/wikify/check_cmd.py:50-55 `run_check`)
 
-A wiki that cites nothing passes, but the output never calls that `ok`. (src: agents/wikify/check_cmd.py:134-134 `NOTHING_CHECKED`)
+A wiki that cites nothing passes, but the output never calls that `ok`. (src: agents/wikify/check_cmd.py:135-135 `NOTHING_CHECKED`)
 
 ## Moved or changed
 
