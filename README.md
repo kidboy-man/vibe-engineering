@@ -129,8 +129,8 @@ the persona, all rules and specialist roles embedded.
 [Gemini →](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/gemini.md) ·
 [Codex →](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/codex.md)
 
-**`cursor`**: Seven `.mdc` rule files with frontmatter, so Go, test and DB
-rules load only for matching files.
+**`cursor`**: Six `.mdc` rule files with frontmatter, so Go and DB rules
+load only for matching files.
 [Full docs →](https://github.com/kidboy-man/vibe-engineering/blob/main/docs/kits/cursor.md)
 
 ### Workflow and safety

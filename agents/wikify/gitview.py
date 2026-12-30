@@ -170,6 +170,12 @@ def dirty_paths(root: Path) -> list[str] | None:
     return out
 
 
+def changed_from_head(root: Path) -> set[str] | None:
+    """Tracked paths whose content, staged or not, differs from HEAD; None on error."""
+    result = run_git(root, "diff", "--name-only", "--no-renames", "-z", "HEAD", "--")
+    return {p for p in result.stdout.split("\0") if p} if result.returncode == 0 else None
+
+
 def is_clean(root: Path, ignore: tuple[str, ...] = ()) -> bool:
     """True when nothing but ``ignore`` paths shows in ``git status``."""
     paths = dirty_paths(root)

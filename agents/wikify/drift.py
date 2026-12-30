@@ -334,6 +334,24 @@ def _resolve_by_shift(findings: list[Finding]) -> list[Finding]:
 
 
 MAX_COMMITS_SHOWN = 5
+MAX_FILES_SHOWN = 5
+
+
+def uncommitted_notice(root: Path, pages: dict[str, str]) -> str | None:
+    """A warning when code that ``pages`` cite differs from HEAD, else None. Citations are judged
+    at HEAD, so a clean verdict or a new baseline does not cover those edits."""
+    cited = {c.path for rel, text in pages.items() for c in page_citations(rel, text)}
+    changed = gitview.changed_from_head(root) if cited else set()
+    if changed is None:
+        return "NOTICE: could not tell whether cited files are committed (git diff failed)"
+    found = sorted(cited & changed)
+    if not found:
+        return None
+    more = f" and {len(found) - MAX_FILES_SHOWN} more" if len(found) > MAX_FILES_SHOWN else ""
+    return (
+        f"UNCOMMITTED: {len(found)} cited file(s) differ from HEAD: {', '.join(found[:MAX_FILES_SHOWN])}{more}. "
+        "Those edits were not checked: commit the code, then run vibe wikify check"
+    )
 
 
 def load_ignore(root: Path, at_head: bool) -> list[str]:

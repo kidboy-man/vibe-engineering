@@ -208,6 +208,9 @@ def cmd_mark(cwd: str | Path | None = None, heal: bool = False) -> int:
         print(f"not marked: {exc if isinstance(exc, state.UnsafeWikiPath) else type(exc).__name__}")
         return 1
     print(f"marked at {head[:7] if head else 'no commits'}")
+    uncommitted = drift.uncommitted_notice(root, pages) if head else None
+    if uncommitted:
+        print(pointer._safe(uncommitted))
     files = gitview.status_paths(root, "docs/wiki")
     print("Files to commit:")
     if files is None:
