@@ -9,7 +9,7 @@ Any edit inside a cited range counts as `changed`, comments and whitespace inclu
 
 Any internal error is a failing verdict, because the result gates pushes. (src: agents/wikify/check_cmd.py:49-54 `run_check`)
 
-A wiki that cites nothing passes, but the output never calls that `ok`. (src: agents/wikify/check_cmd.py:131-131 `NOTHING_CHECKED`)
+A wiki that cites nothing passes, but the output never calls that `ok`. (src: agents/wikify/check_cmd.py:134-134 `NOTHING_CHECKED`)
 
 ## Moved or changed
 
