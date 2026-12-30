@@ -277,9 +277,16 @@ class DiffGuidedTests(DriftCase):
 
     def test_an_insertion_inside_the_range_is_changed(self):
         lines = twin_file().split("\n")
-        lines.insert(12, "# inserted inside the block")
+        lines.insert(12, "inserted inside the block")
         self.write_code("\n".join(lines), rel="app/twin.py", msg="insert inside")
         self.assertEqual(self.twin(self.classify()).category, "changed")
+
+    def test_a_comment_inserted_inside_the_range_is_cosmetic(self):
+        lines = twin_file().split("\n")
+        lines.insert(12, "# inserted inside the block")
+        self.write_code("\n".join(lines), rel="app/twin.py", msg="comment inside")
+        found = self.twin(self.classify())  # the twin at 40-44 does not make it ambiguous
+        self.assertEqual((found.category, found.new_start, found.new_end), ("cosmetic", 10, 15))
 
     def test_an_insertion_right_after_the_range_leaves_it_in_place(self):
         lines = twin_file().split("\n")

@@ -1,6 +1,7 @@
 """Heal moved citations by rewriting only their line numbers.
 
-Ceiling: a citation is healed only when its recorded range hash matches exactly one window.
+Ceiling: a citation is healed only when its recorded hash, or the fingerprint of its code,
+matches exactly one place.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ class Plan:
 
 
 def plan(root: Path) -> Plan:
-    """Heals for ``moved`` citations, refusals for ``changed`` ones (ambiguous or edited body).
+    """Heals for citations with intact code and old line numbers, refusals for ``changed`` ones (ambiguous or edited body).
 
     Pages are read from the work tree, cited code from HEAD. Registered imported
     pages are skipped: re-anchoring never edits prose it does not own.
@@ -35,7 +36,7 @@ def plan(root: Path) -> Plan:
     pages = {rel: text for rel, text in everything.items() if rel not in skip}
     done = drift.classify(root, pages, st, tracked, citations.load_ignore(root), st["covered"])
     return Plan(
-        [f for f in done.findings if f.category == "moved"],
+        [f for f in done.findings if f.healable],
         [f for f in done.findings if f.category == "changed"],
     )
 

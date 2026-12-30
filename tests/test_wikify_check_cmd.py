@@ -13,14 +13,14 @@ FINDING = {
     "type": "object",
     "required": ["page", "line", "category", "path", "start", "end", "symbol", "reason", "commits"],
     "properties": {
-        "page": STR, "line": INT, "category": {"type": "string", "enum": ["moved", "changed", "missing"]},
+        "page": STR, "line": INT, "category": {"type": "string", "enum": ["moved", "changed", "missing", "cosmetic"]},
         "path": STR, "start": INT, "end": INT, "reason": STR,
         "commits": {"type": "array", "items": STR},
     },
 }
 SCHEMA = {
     "type": "object",
-    "required": ["ok", "counts", "drift", "moved", "uncovered_areas", "references", "unknown_names", "notices", "error"],
+    "required": ["ok", "counts", "drift", "moved", "cosmetic", "uncovered_areas", "references", "unknown_names", "notices", "error"],
     "properties": {
         "counts": {"type": "object", "required": [
             "moved", "changed", "missing", "uncovered_areas", "references", "unbaselined_changed",

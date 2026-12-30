@@ -243,7 +243,7 @@ class StateKeysTests(RepoCase):
     def test_defaults_when_absent(self):
         self.assertEqual(
             state.load(self.root),
-            {"version": 1, "covered": None, "citations": {}, "imported": {}, "imported_mode": "editable"},
+            {"version": 1, "covered": None, "citations": {}, "imported": {}, "imported_mode": "editable", "code": {}},
         )
 
     def test_new_keys_load(self):

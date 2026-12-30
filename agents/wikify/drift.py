@@ -1,6 +1,6 @@
 """Drift classification of wiki citations against HEAD.
 
-Ceiling: structural only (a content hash of the cited lines), never semantic.
+Ceiling: structural only (hashes of the cited lines and of their code), never semantic.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from agents.secret_policies import is_secret_path
 
-from agents.wikify import agentmap, citations, docs_inventory, gitview, state
+from agents.wikify import agentmap, citations, codetext, docs_inventory, gitview, state
 from agents.wikify.citations import CONTROL_FILES, Citation, walk_wiki
 from agents.wikify.state import WIKI_DIR
 
@@ -119,39 +119,52 @@ def head_lines(root: Path, path: str, cache: dict[str, list[str] | None]) -> lis
 
 
 def moved_hashes(root: Path, pages: dict[str, str], st: dict) -> dict[str, str]:
-    """Stored hashes of citations that only moved. ``mark`` keeps these so a plain re-mark
+    """Stored hashes of citations whose line numbers are out of date. ``mark`` keeps these so a plain re-mark
     cannot bless the old line numbers as the new baseline."""
     tracked = gitview.regular_tracked(Path(root))
     if tracked is None:
         return {}
     done = classify(root, pages, st, tracked, load_ignore(root, at_head=False), st["covered"])
-    keys = (finding_key(f) for f in done.findings if f.category == "moved")
+    keys = (finding_key(f) for f in done.findings if f.healable)
     return {key: st["citations"][key] for key in keys if key in st["citations"]}
 
 
 def baseline(
-    root: Path, pages: dict[str, str], keep: dict[str, str] | None = None
-) -> dict[str, str]:
-    """State ``citations`` map for ``pages``: key -> range hash, for every citation whose
-    range is in bounds at HEAD. Out-of-range citations are left out (``verify`` rejects them).
-    Hashes in ``keep`` win over freshly computed ones."""
+    root: Path, pages: dict[str, str], st: dict, keep: dict[str, str] | None = None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """State ``citations`` map (key -> range hash) and ``code`` map (range hash -> code
+    fingerprint) for every citation of ``pages`` whose range is in bounds at HEAD. Out-of-range
+    citations are left out (``verify`` rejects them). Hashes in ``keep`` win over freshly
+    computed ones, with the fingerprint ``st`` has for them."""
     root = Path(root)
     cache: dict[str, list[str] | None] = {}
+    toks: dict[str, list[codetext.Token] | None] = {}
     out: dict[str, str] = {}
+    code: dict[str, str] = {}
     for rel, text in sorted(pages.items()):
         for cite in page_citations(rel, text):
             lines = head_lines(root, cite.path, cache)
             if lines is not None and 1 <= cite.start <= cite.end <= len(lines):
                 key = citation_key(rel, cite)
-                out[key] = (keep or {}).get(key) or range_hash(lines, cite.start, cite.end)
-    return out
+                kept = (keep or {}).get(key)
+                out[key] = kept or range_hash(lines, cite.start, cite.end)
+                if kept:
+                    fingerprint = st["code"].get(kept)
+                else:
+                    if cite.path not in toks:
+                        toks[cite.path] = codetext.tokens(cite.path, lines)
+                    found = toks[cite.path]
+                    fingerprint = found and codetext.digest(found, cite.start, cite.end)
+                if fingerprint:
+                    code[out[key]] = fingerprint
+    return out, code
 
 
 @dataclass(frozen=True)
 class Finding:
     page: str
     line: int
-    category: str  # moved | changed | missing
+    category: str  # moved | changed | missing | cosmetic
     path: str
     start: int
     end: int
@@ -161,6 +174,11 @@ class Finding:
     new_end: int | None = None
     commits: tuple[str, ...] = ()
     candidates: tuple[int, ...] = ()  # ambiguous relocation: every window start that matched
+
+    @property
+    def healable(self) -> bool:
+        """The cited code is intact and only the citation's line numbers are out of date."""
+        return self.new_start is not None and (self.new_start, self.new_end) != (self.start, self.end)
 
 
 @dataclass
@@ -206,6 +224,58 @@ def map_range(
             if last < start:
                 offset += new_count - old_count
     return start + offset
+
+
+def _stretch(hunks: list[tuple[int, int, int, int]], start: int, end: int) -> tuple[int, int]:
+    """Where old lines ``start..end`` lie after ``hunks``, edits inside the range included. A hunk
+    that also covers lines outside the range widens the result to all of its new lines."""
+    low, high = start, end
+    for old_start, old_count, new_start, new_count in hunks:
+        last = old_start + max(old_count, 1) - 1
+        grown = new_count - old_count
+        if old_count == 0:
+            if old_start < start:
+                low, high = low + grown, high + grown
+            elif old_start < end:
+                high += grown
+        elif last < start:
+            low, high = low + grown, high + grown
+        elif old_start <= end:
+            if old_start < start:
+                low = new_start
+            high = new_start + new_count - 1 if last > end else high + grown
+    return low, high
+
+
+def _recorded_at(root: Path, base: str, cite: Citation, digest: str) -> bool:
+    """Whether ``digest`` is the cited range at ``base``. Not so for a hash that ``mark`` or
+    ``reanchor`` carried over from an earlier commit."""
+    text = gitview.show_commit(root, base, cite.path)
+    return text is not None and range_hash(citations.split_lines(text), cite.start, cite.end) == digest
+
+
+def _cosmetic_range(
+    cite: Citation, lines: list[str], wanted: str | None,
+    hunks: list[tuple[int, int, int, int]] | None,
+) -> tuple[int, int] | None:
+    """New range of a citation whose code is intact, only comments or spacing differ; else None.
+
+    With ``hunks`` only the place git maps the range to counts, so an identical block elsewhere
+    cannot excuse a real edit. Without them the code must occur exactly once in the file."""
+    toks = codetext.tokens(cite.path, lines) if wanted else None
+    if not toks:
+        return None
+    within = None if hunks is None else _stretch(hunks, cite.start, cite.end)
+    if within and codetext.digest(toks, *within) == wanted:
+        found = [within]
+    else:
+        found = codetext.find(toks, wanted, within)
+    if len(found) != 1:
+        return None
+    start, end = found[0]
+    if cite.symbol and cite.symbol not in "\n".join(lines[start - 1 : end]):
+        return None
+    return start, end
 
 
 def _classify_one(
@@ -268,6 +338,7 @@ def classify(
     cache: dict[str, list[str] | None] = {}
     hunk_cache: dict[str, list[tuple[int, int, int, int]] | None] = {}
     hashes = st.get("citations", {})
+    code = st.get("code", {})
     result = Classification([], [])
     for rel, text in sorted(pages.items()):
         cites = page_citations(rel, text)
@@ -298,6 +369,17 @@ def classify(
             if base and cite.path not in hunk_cache:
                 hunk_cache[cite.path] = gitview.diff_hunks(root, base, cite.path)
             verdict = _classify_one(cite, lines, digest, hunk_cache.get(cite.path))
+            if verdict and digest and verdict[0] in ("changed", "missing"):
+                hunks = hunk_cache.get(cite.path)
+                if hunks is not None and not _recorded_at(root, base, cite, digest):
+                    hunks = None  # the hash is older than ``base``: its diff says nothing here
+                kept = _cosmetic_range(cite, lines, code.get(digest), hunks)
+                if kept:
+                    result.findings.append(Finding(
+                        rel, cite.line, "cosmetic", cite.path, cite.start, cite.end, cite.symbol,
+                        "only comments or spacing changed", *kept,
+                    ))
+                    continue
             if verdict:
                 found(*verdict)
     result.findings = _resolve_by_shift(result.findings)

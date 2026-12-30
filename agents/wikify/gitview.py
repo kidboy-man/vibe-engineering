@@ -187,6 +187,14 @@ def show_head(root: Path, rel: str) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
+def show_commit(root: Path, commit: str, rel: str) -> str | None:
+    """Content of ``rel`` at ``commit``, a full commit id for the reason given in ``diff_hunks``."""
+    if not _COMMIT_ID.fullmatch(commit):
+        return None
+    result = run_git(root, "show", f"{commit}:{rel}")
+    return result.stdout if result.returncode == 0 else None
+
+
 def show_head_strict(root: Path, rel: str) -> str | None:
     """UTF-8 text of ``rel`` at HEAD with universal newlines, like ``Path.read_text``;
     None when the blob is missing or not valid UTF-8 (so HEAD and work-tree reads agree)."""

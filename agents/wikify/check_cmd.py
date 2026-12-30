@@ -22,6 +22,7 @@ class CheckResult:
     ok: bool = True
     drift: list[drift.Finding] = field(default_factory=list)  # changed + missing
     moved: list[drift.Finding] = field(default_factory=list)
+    cosmetic: list[drift.Finding] = field(default_factory=list)  # comments or spacing only
     uncovered_areas: list[dict] = field(default_factory=list)
     references: list[dict] = field(default_factory=list)
     unknown_names: list[dict] = field(default_factory=list)  # not in the code or the history searched
@@ -35,6 +36,7 @@ class CheckResult:
     def counts(self) -> dict:
         return {
             "moved": len(self.moved),
+            "cosmetic": len(self.cosmetic),
             "changed": sum(f.category == "changed" for f in self.drift),
             "missing": sum(f.category == "missing" for f in self.drift),
             "uncovered_areas": len(self.uncovered_areas),
@@ -82,6 +84,7 @@ def _check(root: Path, ci: bool) -> CheckResult:
     found = drift.attribute(done.findings, touched or {})
     result.drift = [f for f in found if f.category in FAILING]
     result.moved = [f for f in found if f.category == "moved"]
+    result.cosmetic = [f for f in found if f.category == "cosmetic"]
     if done.unhashed:
         result.notices.append(
             f"NOTICE: {len(done.unhashed)} citation(s) have no range hash yet; "
@@ -121,6 +124,11 @@ def _where(f: drift.Finding) -> str:
     return _safe(f"{f.page}:{f.line}: {f.category}  {f.path}:{f.start}-{f.end}{sym}")
 
 
+def _shift(f: drift.Finding) -> str:
+    new = f" -> {f.new_start}-{f.new_end}" if f.healable else ""
+    return _safe(f"  {f.page}:{f.line}: {f.path}:{f.start}-{f.end}{new}")
+
+
 def _detail(f: drift.Finding) -> str:
     bits = [f.reason] if f.reason else []
     if f.commits:
@@ -144,10 +152,13 @@ def render_text(result: CheckResult) -> str:
         lines += [f"  {_where(f)}{_safe(_detail(f))}" for f in result.drift]
     if result.moved:
         lines.append(f"moved (auto-healable: vibe wikify reanchor): {len(result.moved)}")
-        lines += [
-            _safe(f"  {f.page}:{f.line}: {f.path}:{f.start}-{f.end} -> {f.new_start}-{f.new_end}")
-            for f in result.moved
-        ]
+        lines += [_shift(f) for f in result.moved]
+    if result.cosmetic:
+        lines.append(
+            "cosmetic (comments or spacing only; re-read a claim that rests on a comment, then "
+            f"vibe wikify mark --reanchor): {len(result.cosmetic)}"
+        )
+        lines += [_shift(f) for f in result.cosmetic]
     if result.uncovered_areas:
         lines.append("uncovered (warning):")
         lines += [
@@ -173,7 +184,7 @@ def render_ci(result: CheckResult) -> str:
     if result.error:
         return f"check failed: {result.error}\n"
     lines = [_safe(f"{f.category} {f.page}:{f.line} {f.path}:{f.start}-{f.end}{_detail(f)}")
-             for f in result.drift + result.moved]
+             for f in result.drift + result.moved + result.cosmetic]
     lines += [_safe(f"uncovered {a['area']}/") for a in result.uncovered_areas]
     if result.references:  # a hook prints this on every push: the count, not the list
         lines.append(f"references: {len(result.references)} (name-only matches; run vibe wikify check to list)")
@@ -196,6 +207,7 @@ def render_json(result: CheckResult) -> str:
         "counts": result.counts(),
         "drift": [item(f) for f in result.drift],
         "moved": [item(f) for f in result.moved],
+        "cosmetic": [item(f) for f in result.cosmetic],
         "uncovered_areas": result.uncovered_areas,
         "references": result.references,
         "unknown_names": result.unknown_names,
@@ -220,31 +232,33 @@ def cmd_check(cwd: str | Path | None = None, ci: bool = False, as_json: bool = F
 ACTIONS = {
     "moved": "run: vibe wikify reanchor --apply ({old} -> {new})",
     "changed": "read {path}:{old} and update the claim ({reason})",
+    "cosmetic": "only comments or spacing changed; re-read a claim that rests on a comment, "
+                "then run: vibe wikify mark --reanchor",
     "missing": "cited code is gone ({reason}); ask the user before editing or removing the page",
 }
 
 
 def work_items(result: CheckResult) -> list[tuple[int, str, str, str]]:
     """(priority, label, where, action) per thing to do, ordered moved -> changed -> missing ->
-    uncovered -> reference, then by page and line. Writes nothing."""
+    cosmetic -> uncovered -> reference, then by page and line. Writes nothing."""
     items: list[tuple[int, int, str, str, str, str]] = []
-    for f in result.moved + result.drift:
+    for f in result.moved + result.drift + result.cosmetic:
         old = f"{f.start}-{f.end}"
         action = ACTIONS[f.category].format(
             old=old, new=f"{f.new_start}-{f.new_end}", path=f.path, reason=f.reason or f.category
         )
         items.append((FAILING_RANK[f.category], f.line, f.category, f"{f.page}:{f.line}", action, f.page))
     for area in result.uncovered_areas:
-        items.append((4, 0, "uncovered", f"{area['area']}/",
+        items.append((5, 0, "uncovered", f"{area['area']}/",
                       "changed code that no page cites; add a page only if it needs one", area["area"]))
     for ref in result.references:
-        items.append((5, ref.get("line", 0), "reference", f"{ref['page']}:{ref.get('line', 0)}",
+        items.append((6, ref.get("line", 0), "reference", f"{ref['page']}:{ref.get('line', 0)}",
                       f"{ref['kind']} {ref['token']}: fix or report it in the imported doc", ref["page"]))
     items.sort(key=lambda i: (i[0], i[5], i[1]))
     return [(i[0], i[2], i[3], i[4]) for i in items]
 
 
-FAILING_RANK = {"moved": 1, "changed": 2, "missing": 3}
+FAILING_RANK = {"moved": 1, "changed": 2, "missing": 3, "cosmetic": 4}
 
 
 def render_sync(result: CheckResult) -> str:

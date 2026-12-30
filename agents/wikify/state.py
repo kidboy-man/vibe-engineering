@@ -46,6 +46,7 @@ IMPORTED_MODES = ("editable", "frozen")
 def _default() -> dict:
     return {
         "version": 1, "covered": None, "citations": {}, "imported": {}, "imported_mode": "editable",
+        "code": {},
     }
 
 
@@ -96,6 +97,7 @@ def _normalise(data: dict) -> dict:
         "covered": covered if isinstance(covered, str) else None,
         "citations": _str_map(data.get("citations")),
         "imported": _str_map(data.get("imported")),
+        "code": _str_map(data.get("code")),  # range hash -> code fingerprint
         "imported_mode": mode if mode in IMPORTED_MODES else "editable",
     }
 
@@ -121,10 +123,11 @@ def save(
     head: str | None,
     citations: dict[str, str] | None = None,
     imported: dict[str, str] | None = None,
+    code: dict[str, str] | None = None,
 ) -> None:
     """Rewrite the state file; ``covered`` always reflects ``head``.
 
-    Keys this version does not own (and the citation/imported maps when the
+    Keys this version does not own (and the citation, imported and code maps when the
     argument is ``None``) are kept as found, so a newer state file survives an
     older code path rewriting it.
     """
@@ -139,6 +142,8 @@ def save(
         payload["citations"] = citations
     if imported is not None:
         payload["imported"] = imported
+    if code is not None:
+        payload["code"] = code
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 

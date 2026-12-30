@@ -195,8 +195,9 @@ def cmd_mark(cwd: str | Path | None = None, heal: bool = False) -> int:
         pages = drift.read_pages(root, at_head=False)
         st = state.load(root)
         keep = drift.moved_hashes(root, pages, st)
+        hashes, code = drift.baseline(root, pages, st, keep)
         state.save(
-            root, head, citations=drift.baseline(root, pages, keep),
+            root, head, citations=hashes, code=code,
             imported={rel: imported.page_hash(pages[rel]) for rel in imported.effective(pages, st)},
         )
         if keep:
