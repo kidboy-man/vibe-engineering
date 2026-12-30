@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest import mock
 
-from agents.wikify import check_cmd, drift, gitview, state
+from agents.wikify import check_cmd, commands, drift, gitview, state
 from tests.test_wikify_state import RepoCase, git
 from tests.wikify_adopt_helpers import validate
 from tests.wikify_drift_helpers import CITE, SVC, DriftCase, quiet, svc_source
@@ -125,6 +125,67 @@ class CheckVerdictTests(CheckCase):
     def test_hashed_citation_is_not_unbaselined(self):
         self.insert_lines_above(2)
         self.assertEqual(self.data()[1]["counts"]["unbaselined_changed"], 0)
+
+
+class UncommittedCodeTests(CheckCase):
+    """Citations are judged at HEAD, so a clean result says nothing about edits not committed yet."""
+
+    WARNING = "UNCOMMITTED: 1 cited file(s) differ from HEAD: app/svc.py"
+
+    def edit(self, rel=SVC):
+        (self.root / rel).write_text(svc_source(tag="!"))
+
+    def mark(self):
+        return quiet(commands.cmd_mark, self.root)
+
+    def test_mark_and_check_warn_about_edited_cited_code(self):
+        for staged in (False, True):
+            with self.subTest(staged=staged):
+                self.edit()
+                if staged:
+                    git(self.root, "add", SVC)
+                rc, text = self.check()
+                self.assertEqual(rc, 0)
+                self.assertIn(self.WARNING, text)
+                rc, text = self.mark()
+                self.assertEqual(rc, 0)
+                self.assertIn(self.WARNING, text)
+                self.assertGreater(text.index("UNCOMMITTED"), text.index("marked at"))
+                self.assertIn("commit the code, then run vibe wikify mark again", text)
+
+    def test_deleted_cited_code_is_named_too(self):
+        (self.root / SVC).unlink()
+        self.assertIn(self.WARNING, self.check()[1])
+
+    def test_no_warning_for_a_clean_tree_or_for_files_no_page_cites(self):
+        self.commit("app/other.py", "x = 1\n")
+        for touch in (lambda: None, lambda: (self.root / "app/other.py").write_text("x = 2\n"),
+                      lambda: (self.root / "app/new.py").write_text("y = 1\n")):
+            touch()
+            self.assertNotIn("UNCOMMITTED", self.check()[1] + self.mark()[1])
+
+    def test_ci_judges_the_commit_and_does_not_warn(self):
+        self.edit()
+        self.assertNotIn("UNCOMMITTED", self.check(ci=True)[1])
+
+    def test_the_warned_edit_really_fails_once_committed(self):
+        self.edit()
+        self.mark()
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "code and wiki together")
+        self.assertEqual(self.check(ci=True)[0], 1)
+
+    def test_a_git_failure_is_said_not_read_as_clean(self):
+        with mock.patch.object(gitview, "changed_from_head", return_value=None):
+            self.assertIn("could not tell whether cited files are committed", self.check()[1])
+
+    def test_a_long_list_is_cut(self):
+        names = {f"app/f{n:02}.py" for n in range(12)}
+        with mock.patch.object(gitview, "changed_from_head", return_value=names):
+            text = drift.uncommitted_notice(self.root, {
+                "p.md": "\n\n".join(f"T (src: {n}:1-1)" for n in sorted(names))})
+        self.assertIn("12 cited file(s)", text)
+        self.assertIn("app/f04.py and 7 more", text)
 
 
 class CheckSafetyTests(CheckCase):

@@ -75,6 +75,9 @@ def _check(root: Path, ci: bool) -> CheckResult:
         result.notices.append(
             "NOTICE: could not read git history; commits are not attributed (shallow clone?)"
         )
+    uncommitted = None if ci else drift.uncommitted_notice(root, pages)
+    if uncommitted:
+        result.notices.append(uncommitted)
     ignore = drift.load_ignore(root, at_head=ci)
     cited = [len(drift.page_citations(rel, text)) for rel, text in pages.items()]
     result.citations, result.citing_pages = sum(cited), sum(n > 0 for n in cited)
