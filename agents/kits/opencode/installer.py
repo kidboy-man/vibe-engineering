@@ -1,7 +1,8 @@
 """Safe installer for the portable OpenCode kit.
 
 The installer intentionally manages only portable files: AGENTS.md, rules,
-agents, commands, selected skills, and a tiny non-secret opencode.jsonc fragment.
+agents, commands, selected skills, a tiny non-secret opencode.jsonc fragment, and
+an `instructions` entry for the rules when the user has not set that key.
 It never copies credentials, auth tokens, plugin/MCP config, histories,
 caches, backups, project transcripts, or local machine state.
 """
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Iterable
 
 from agents import installer_core as core
+from agents.kits.opencode import rule_instructions
 from agents.secret_policies import LOCAL_ONLY_KEYS, SECRET_KEY_SUBSTRINGS, is_secret_key
 
 MANIFEST_FILE = core.MANIFEST_FILE
@@ -86,7 +88,32 @@ def _parse_jsonc(text: str) -> dict:
     return parse_jsonc(text)
 
 
-def _merge_settings(paths: KitPaths, dry_run: bool) -> tuple[str, bool]:
+def _rules_status(paths: KitPaths) -> rule_instructions.RulesStatus:
+    rules = [dst for _src, dst, rel in _target_files(paths) if rel.startswith("rules/")]
+    return rule_instructions.status(paths.config_dir, rules)
+
+
+def _remove_instructions_entry(paths: KitPaths, entry: str | None, dry_run: bool) -> bool:
+    """Drop the entry this kit recorded adding; never touches other entries."""
+    settings_path = paths.config_dir / rule_instructions.SETTINGS_FILE
+    if not entry or not settings_path.exists():
+        return False
+    try:
+        settings = _parse_jsonc(core.read_text(settings_path))
+    except ValueError:
+        print(f"kept {entry} in opencode.jsonc instructions (invalid JSONC)")
+        return False
+    updated = rule_instructions.without_entry(settings, entry)
+    if updated is None:
+        return False
+    print(f"remove {entry} from opencode.jsonc instructions")
+    if not dry_run:
+        core.backup(settings_path, paths.config_dir)
+        core.write_text(settings_path, json.dumps(updated, indent=2, sort_keys=True) + "\n")
+    return True
+
+
+def _merge_settings(paths: KitPaths, dry_run: bool, instructions_entry: str | None = None) -> tuple[str, bool]:
     from agents.merge_strategies import jsonc_defaults_strategy, parse_jsonc
 
     fragment_path = paths.template_dir / "opencode.fragment.jsonc"
@@ -101,6 +128,10 @@ def _merge_settings(paths: KitPaths, dry_run: bool) -> tuple[str, bool]:
         current = parse_jsonc(core.read_text(settings_path))
 
     merged, changed = jsonc_defaults_strategy(fragment, current, LOCAL_ONLY_KEYS, is_secret_key)
+
+    if instructions_entry and "instructions" not in merged:
+        merged["instructions"] = [instructions_entry]
+        changed = True
 
     if not changed:
         return "opencode.jsonc unchanged", False
@@ -151,12 +182,21 @@ def install(home: str | None = None, dry_run: bool = False, yes: bool = False, m
     changes = _planned_changes(paths)
     for change in changes:
         print(change)
+    rules = _rules_status(paths)
+    add_entry = merge_settings and rules.action == rule_instructions.ADD
+    if add_entry:
+        print(f"add {rules.entry} to opencode.jsonc instructions")
+    elif rules.action != rule_instructions.LOADED:
+        print(rules.warning())
     if dry_run:
         print("dry run: no files written")
         return 0
     if not core.confirm("Install/update the OpenCode kit?", yes=yes):
         print("aborted")
         return 1
+
+    previous = core.load_existing_install_manifest(paths.manifest_path) or {}
+    owned_entry = rules.entry if add_entry else previous.get(rule_instructions.MANIFEST_KEY)
 
     paths.config_dir.mkdir(parents=True, exist_ok=True)
     managed: list[str] = []
@@ -180,12 +220,15 @@ def install(home: str | None = None, dry_run: bool = False, yes: bool = False, m
             print(f"installed {rel}")
 
     if merge_settings:
-        message, changed = _merge_settings(paths, dry_run=False)
+        message, changed = _merge_settings(paths, dry_run=False, instructions_entry=rules.entry if add_entry else None)
         print(message)
         if changed:
             managed.append("opencode.jsonc")
 
-    core.write_text(paths.manifest_path, json.dumps(_manifest_state(paths, managed), indent=2) + "\n")
+    state = _manifest_state(paths, managed)
+    if owned_entry:
+        state[rule_instructions.MANIFEST_KEY] = owned_entry
+    core.write_text(paths.manifest_path, json.dumps(state, indent=2) + "\n")
     print(f"wrote {paths.manifest_path}")
     return 0
 
@@ -252,6 +295,12 @@ def doctor(home: str | None = None) -> int:
     else:
         print("opencode.jsonc: absent")
 
+    rules = _rules_status(paths)
+    if rules.action == rule_instructions.LOADED:
+        print(f"rules: loaded through {rules.source} instructions")
+    else:
+        print(rules.warning())
+
     return 0 if ok else 1
 
 
@@ -268,7 +317,9 @@ def uninstall(home: str | None = None, dry_run: bool = False, yes: bool = False)
         else:
             print(f"remove if unchanged {rel}")
     print(f"remove {MANIFEST_FILE}")
+    entry = manifest.get(rule_instructions.MANIFEST_KEY)
     if dry_run:
+        _remove_instructions_entry(paths, entry, dry_run=True)
         print("dry run: no files removed")
         return 0
     if not core.confirm("Uninstall managed OpenCode kit files?", yes=yes):
@@ -300,7 +351,9 @@ def uninstall(home: str | None = None, dry_run: bool = False, yes: bool = False)
             print(f"removed {rel}")
         else:
             print(f"kept modified file {rel}")
+    entry_removed = _remove_instructions_entry(paths, entry, dry_run=False)
     if paths.manifest_path.exists():
         paths.manifest_path.unlink()
-    print(f"removed {removed} files; opencode.jsonc was preserved")
+    kept = "other opencode.jsonc settings were preserved" if entry_removed else "opencode.jsonc was preserved"
+    print(f"removed {removed} files; {kept}")
     return 0

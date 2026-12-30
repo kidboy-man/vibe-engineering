@@ -30,16 +30,25 @@ The installer respects `$XDG_CONFIG_HOME` and ships a JSONC parser that strips `
 
 ## Loading the rules
 
-OpenCode does not load `~/.config/opencode/rules/` by itself. `AGENTS.md` lists
-the rule files, but their text only enters the prompt if you add them to
-`instructions` in `~/.config/opencode/opencode.jsonc`:
+OpenCode does not load `~/.config/opencode/rules/` by itself; the files must be
+listed in `instructions`. If none of your global config files (`config.json`,
+`opencode.json`, `opencode.jsonc`) sets that key, `install` adds this to
+`opencode.jsonc`:
 
 ```jsonc
 "instructions": ["~/.config/opencode/rules/*.md"]
 ```
 
-Use the `~/` form. A relative `rules/*.md` is searched from your workspace, not
-from the config directory. If you set `$XDG_CONFIG_HOME`, use that path instead.
+All six rules are then part of every OpenCode prompt.
+
+If you already set `instructions`, or a config file cannot be parsed, the kit
+leaves your list alone and prints a warning with the entry to add. Add it to the
+file that already has your list: `instructions` in `opencode.jsonc` replaces the
+list in `opencode.json`. A relative `rules/*.md` does not work, because OpenCode
+searches it from your workspace.
+
+`--no-settings` skips the entry. `doctor` reports whether the rules load, and
+`uninstall` removes the entry only if the kit added it.
 
 ## AGENTS.md merge behavior
 

@@ -39,7 +39,7 @@ Ask before destructive, external, expensive, or hard-to-reverse actions:
 
 ## Engineering Standards
 
-Follow these detailed global rules (auto-loaded from `~/.config/opencode/rules/`):
+Follow these detailed global rules. They load through `instructions` in `opencode.jsonc`; if their text is not in your context, read the relevant file from `~/.config/opencode/` before you start:
 
 - `rules/operating-model.md`
 - `rules/go-backend-engineering.md`
